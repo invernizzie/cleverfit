@@ -1,0 +1,412 @@
+# Interfaces
+
+This document defines the contracts between the CLI, the source adapters, the core engines, and the output files. It is the reference for adding a source or consuming the JSON.
+
+## Source adapter contract
+
+Every source implements one interface. Adapters fetch and normalize; they never compute effective prices or tiers.
+
+```ts
+export interface SourceAdapter {
+  readonly kind: string;
+  fetch(ctx: FetchContext): Promise<RawSnapshot>;
+  normalize(snapshot: RawSnapshot, ctx: NormalizeContext): Promise<NormalizedSourceData>;
+}
+
+export interface FetchContext {
+  url: string;
+  timeoutMs: number;
+  userAgent: string;
+  fetch: typeof fetch;
+}
+
+export interface RawSnapshot {
+  sourceId: string;
+  url: string;
+  fetchedAt: string;      // ISO 8601 UTC
+  contentHash: string;    // sha256:<hex>
+  contentType: string;
+  body: unknown;          // parsed JSON or text
+}
+
+export interface NormalizedSourceData {
+  models: SourceModel[];
+  offers: SourceOffer[];
+  scores: SourceScore[];
+  warnings: SourceWarning[];
+}
+```
+
+### Source model
+
+```ts
+export interface SourceModel {
+  sourceNativeId: string;
+  canonicalId?: string;
+  name: string;
+  family?: string;
+  creator?: string;
+  releaseDate?: string;
+  openWeights?: boolean;
+  contextWindow?: number;
+  maxOutput?: number;
+  modalities?: { input: string[]; output: string[] };
+  capabilities?: {
+    tools?: boolean;
+    reasoning?: boolean;
+    structuredOutput?: boolean;
+    streaming?: boolean;
+    attachments?: boolean;
+  };
+}
+```
+
+### Source offer
+
+```ts
+export interface SourceOffer {
+  sourceNativeModelId: string;
+  provider: string;
+  fundingSourceId?: string;   // absent means "derive from config"
+  currency: "USD";
+  unit: "per_1m_tokens";
+  input: number;
+  output: number;
+  cacheRead?: number | null;
+  cacheWrite?: number | null;
+  contextTiers?: PriceTier[];
+  timeMultipliers?: TimeMultiplier[];
+  allowance?: {
+    kind: "per_model_monthly_usd";
+    amount: number;
+    plan: string;
+  } | null;
+  constraints?: {
+    training?: boolean;
+    zdr?: boolean;
+    limitedRegions?: boolean;
+    rateLimit?: string;
+  };
+  provenance: "api" | "manual";
+}
+```
+
+### Source score
+
+```ts
+export interface SourceScore {
+  sourceNativeModelId: string;
+  scoreName: string;
+  category: string;
+  score: number;
+  speedTokensPerSecond?: number;
+  fetchedAt: string;
+  provenance: "api" | "manual";
+}
+```
+
+### Adapter rules
+
+- Never invent a price, score, or capability. Use `null`/absent and a warning.
+- Never call another source from inside an adapter.
+- Respect the configured timeout and user agent.
+- Keep source-specific parsing in the adapter; the core sees only normalized data.
+- A malformed record is a warning and is skipped; it does not crash the run.
+- Manual adapters read config and produce the same shapes with `provenance: "manual"`.
+- Paginate where the source paginates. The Artificial Analysis free API returns 200 models per page (four pages as of 2026-12-08); the adapter fetches every page and merges the results rather than assuming one page is the whole catalog. Four pages per refresh stays well inside the free tier's 100 requests per 24 hours.
+
+## Configuration
+
+Location: `$XDG_CONFIG_HOME/cleverfit/config.toml`, defaulting to `~/.config/cleverfit/config.toml`. Never in the repository.
+
+Resolution order: CLI flags, environment, config file, defaults.
+
+### Example
+
+```toml
+[general]
+currency = "USD"
+data_dir = ""            # empty means $XDG_DATA_HOME/cleverfit
+report_locale = "en"
+
+[network]
+timeout_ms = 20000
+retries = 2
+user_agent = "cleverfit/{version}"
+
+[catalog]
+frontier_scope = "fundable"          # or "all"
+frontier_price_basis = "payg_list"   # or "list" / "effective"
+
+[pricing]
+cache_unknown = "input"              # or "exclude" / "manual"
+cache_write_fallback = "input"
+
+[[sources]]
+id = "modelsdev"
+kind = "modelsdev"
+url = "https://models.dev/api.json"
+enabled = true
+
+[[sources]]
+id = "openrouter"
+kind = "openrouter"
+url = "https://openrouter.ai/api/v1/models"
+enabled = true
+
+[[sources]]
+id = "opencode-go"
+kind = "opencode-go"
+url = "https://opencode.ai/inference/go/v1/models"
+enabled = true
+
+[[sources]]
+id = "artificial-analysis"
+kind = "artificial-analysis"
+url = "https://artificialanalysis.ai/api/v2/language/models/free"
+api_key_env = "AA_API_KEY"
+enabled = true
+
+[[sources]]
+id = "manual"
+kind = "manual"
+enabled = true
+
+[funding]
+order = ["free", "subscription", "payg"]
+
+[[funding.sources]]
+id = "free"
+type = "free"
+priority = 0
+providers = ["opencode", "openrouter"]   # free offers from these providers are fundable
+
+[[funding.sources]]
+id = "go"
+type = "subscription"
+provider = "opencode-go"
+authoritative_source = "opencode-go"
+plan = "go"
+plan_price_usd = 10
+period = "month"
+allowance_source = "api"
+priority = 1
+
+[[funding.sources]]
+id = "openrouter"
+type = "payg"
+provider = "openrouter"
+authoritative_source = "openrouter"
+fee_percent = 5.5
+priority = 2
+
+[workloads.agentic-coding]
+input = 0.10
+output = 0.02
+cache_read = 0.87
+cache_write = 0.01
+context_p95 = 120000
+
+[workloads.agentic-coding.monthly]
+input_tokens = 10000000
+output_tokens = 2000000
+cache_read_tokens = 87000000
+cache_write_tokens = 1000000
+
+[workloads.chat]
+input = 0.65
+output = 0.30
+cache_read = 0.05
+cache_write = 0.00
+context_p95 = 32000
+
+[[tiers]]
+id = "free"
+name = "Free"
+funding = ["free"]
+selection = "best_score"
+min_score = 0
+min_speed = 0
+
+[[tiers]]
+id = "workhorse"
+name = "Workhorse"
+funding = ["free", "subscription", "payg"]
+selection = "best_score_under_ceiling"
+min_speed = 40
+# min_score omitted -> median of scored fundable paid offers
+cost_ceiling = { kind = "absolute", usd_per_1m_blended = 0.50 }
+
+[[tiers]]
+id = "almost-frontier"
+name = "Almost-frontier"
+funding = ["free", "subscription", "payg"]
+selection = "best_score_under_ceiling"
+min_speed = 40
+score_delta = 5
+cost_ceiling = { kind = "fraction_of_frontier", ratio = 0.10 }
+
+[calibration]
+examples = { free = "best-free", workhorse = ["deepseek/deepseek-v4.1-flash-1017"], almost_frontier = ["moonshotai/kimi-k3.1-pro"] }
+
+[coverage]
+price_change_threshold_percent = 2
+snapshot_freshness_days = 14
+
+[output]
+dir = ""                # empty means $XDG_DATA_HOME/cleverfit/reports
+write_json = true
+write_diff = true
+```
+
+### Configuration rules
+
+- Unknown keys are errors, not ignored, unless prefixed with `x-`.
+- Workload shares must sum to 1 within tolerance.
+- Tiers must reference known funding sources.
+- A provider with a dedicated adapter must name it in `authoritative_source`; general catalogs then supply metadata only, and duplicate fundable offers are refused.
+- A funding source without `authoritative_source` may fund offers from any enabled source whose provider it names.
+- A subscription with no plan price or no allowance is valid but its effective price is unavailable; the report says so.
+- API keys are never written to config. The config names the environment variable.
+
+### Secrets
+
+- Read `api_key_env` from the environment.
+- If `$XDG_CONFIG_HOME/cleverfit/.env` exists, load it as defaults; the process environment wins.
+- Never log or persist secret values.
+- Warn when the `.env` file is readable by group or others.
+
+## CLI
+
+```text
+cleverfit init [--force]
+cleverfit refresh [--offline] [--source <id>] [--json]
+cleverfit report [--profile <id>] [--json] [--no-diff] [--output <dir>]
+cleverfit check [--json] [--strict]
+cleverfit usage import --opencode [--db <path>] [--profile <id>]
+cleverfit sources list [--json]
+cleverfit sources test [<id>] [--json]
+```
+
+Global flags: `--config <path>`, `--data-dir <path>`, `--verbose`, `--quiet`, `--version`, `--help`.
+
+### Command behavior
+
+- `init` writes a commented config if none exists and prints the path. It does not write secrets.
+- `refresh` fetches enabled sources, writes snapshots and `catalog.json`, and prints a summary. `--offline` uses existing snapshots and fails if none exist.
+- `report` computes recommendations from the latest catalog and writes `report.md`, `recommendations.json`, and `diff.md`. It never makes network calls.
+- `check` validates config and snapshots, prints source and coverage status, and exits nonzero on invalid config or unusable snapshots.
+- `usage import` reads the OpenCode SQLite database read-only, aggregates token counts, and writes a local profile. It copies no prompts or messages.
+- `sources list` prints configured sources and their status.
+- `sources test` fetches one source and reports the parsed model and offer counts.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success, including a partial source failure that still produced usable output |
+| 1 | Runtime failure: no usable snapshots, all sources failed, or analysis could not run |
+| 2 | Configuration or usage error |
+| 130 | Interrupted |
+
+Partial source failures are warnings in the report and do not change a successful exit to 1. `check --strict` treats stale sources and unresolved models as a failure.
+
+### Logging
+
+- Human logs go to stderr; structured output goes to stdout or files.
+- Levels: error, warn, info, debug.
+- Secrets, authorization headers, and full query strings are redacted.
+- A `--verbose` run may include source URLs but never key values.
+
+## Outputs
+
+Data directory: `$XDG_DATA_HOME/cleverfit` by default, overridable.
+
+```text
+<data-dir>/
+  snapshots/<source-id>/<timestamp>.json
+  catalog.json
+  profiles/<id>.json
+  reports/<timestamp>/
+    report.md
+    recommendations.json
+    diff.md
+  latest.json          # pointer to the newest report directory
+```
+
+### recommendations.json
+
+```json
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-08T16:00:00Z",
+  "profile": "agentic-coding",
+  "catalog": { "schemaVersion": 1, "sources": [] },
+  "thresholds": {},
+  "tiers": [
+    {
+      "id": "workhorse",
+      "pick": {
+        "modelId": "deepseek/deepseek-v4.1-flash-1017",
+        "offerId": "opencode-go/deepseek-v4.1-flash/go",
+        "fundingSourceId": "go",
+        "score": 48.2,
+        "speed": 75.0,
+        "effectivePrice": {
+          "input": 0.015,
+          "output": 0.06,
+          "cacheRead": 0.0003,
+          "cacheWrite": null,
+          "blendedUsdPer1m": 0.021
+        },
+        "allowanceConsumption": 0.248,
+        "constraints": [],
+        "evidence": []
+      },
+      "alternatives": []
+    }
+  ],
+  "coverage": {
+    "unmatchedModels": [],
+    "unscoredModels": [],
+    "staleSources": [],
+    "missingCachePrices": [],
+    "excludedOffers": []
+  },
+  "diff": {}
+}
+```
+
+The schema is versioned. Additive fields are allowed within a major version; removals and renames require a new major version.
+
+## Extension guide
+
+### Add a source adapter
+
+1. Create `src/sources/<kind>.ts` implementing `SourceAdapter`.
+2. Add fixtures under `tests/fixtures/<kind>/`.
+3. Add unit tests for normalization and malformed records.
+4. Register the kind in `src/sources/registry.ts`.
+5. Add a `[[sources]]` example to `config.example.toml`.
+6. Document the source, its terms, and its attribution in `docs/architecture/README.md` or `docs/sources.md`.
+
+No pricing, tier, or report code changes.
+
+### Add a benchmark input
+
+1. Add a `[[benchmarks]]` block pointing at a JSON or CSV file, or implement a benchmark adapter.
+2. Each score must include a model reference, score name, category, date, and source.
+3. Add example rows to `examples/benchmarks/`.
+4. The tier engine picks up the score through the configured `score_name`.
+
+### Add a funding source
+
+1. Add a `[[funding.sources]]` block.
+2. If the source computes effective prices differently, extend the pricing engine with a named strategy and tests; do not special-case it in tier code.
+
+## Error and warning model
+
+- Errors stop the command and set an exit code.
+- Warnings annotate the run, appear in coverage, and never silently disappear.
+- A source warning includes the source id, record index when applicable, and a redacted detail.
+- A configuration error names the file, key path, and expected shape.

@@ -1,0 +1,77 @@
+## Purpose
+
+Provide a predictable command surface and configuration that is safe for a public open-source tool and works offline.
+
+## ADDED Requirements
+
+### Requirement: Commands
+
+The CLI SHALL provide `init`, `refresh`, `report`, `check`, `usage import`, and `sources list` and `sources test`. Each command SHALL document its flags and exit behavior.
+
+#### Scenario: Help surface
+
+- **WHEN** the user runs `cleverfit --help`
+- **THEN** the command lists every command and a one-line purpose for each
+
+### Requirement: Configuration precedence
+
+Configuration SHALL resolve in the order command-line flags, environment, XDG configuration file, then built-in defaults. The configuration format SHALL be TOML. Invalid configuration SHALL produce an actionable error naming the file and problem, and SHALL exit nonzero.
+
+#### Scenario: Malformed configuration
+
+- **WHEN** the TOML file is malformed
+- **THEN** the command fails with the file path and parse line
+
+### Requirement: Secrets
+
+API keys SHALL be supplied through environment variables named in configuration. The CLI MAY read an XDG configuration `.env` file as a convenience. Secrets SHALL never be written to snapshots, reports, logs, or committed files.
+
+#### Scenario: Missing key
+
+- **WHEN** `AA_API_KEY` is unset
+- **THEN** the run still produces an unscored report and names the missing variable
+
+### Requirement: Offline operation
+
+`report` and `check` SHALL operate from stored snapshots without network access. `refresh --offline` SHALL fail if no usable snapshots exist.
+
+#### Scenario: Offline check
+
+- **WHEN** no network is available and snapshots exist
+- **THEN** `check` reports snapshot status without attempting a fetch
+
+### Requirement: Diagnostics
+
+`check` SHALL report source status, snapshot age, coverage, missing scores, and configuration warnings. It SHALL exit nonzero on invalid configuration or unusable snapshots.
+
+#### Scenario: Stale snapshot
+
+- **WHEN** a source's latest snapshot is older than the configured freshness window
+- **THEN** `check` reports the source as stale and exits nonzero only if the snapshot is unusable
+
+### Requirement: Machine-readable mode
+
+Commands that produce structured output SHALL support `--json` without changing the human default.
+
+#### Scenario: JSON check
+
+- **WHEN** `cleverfit check --json` runs
+- **THEN** it prints a machine-readable status document and exits with the documented code
+
+### Requirement: Extensibility
+
+Adding a source adapter or benchmark input SHALL not require changes to the pricing, tier, or reporting cores.
+
+#### Scenario: New source adapter
+
+- **WHEN** a new adapter supplies normalized records
+- **THEN** pricing, tier, and reporting consume them without core edits
+
+### Requirement: Network discipline
+
+The tool SHALL make network requests only to configured source URLs, identify itself with a project user agent and version, respect source rate limits, and SHALL NOT include telemetry or analytics.
+
+#### Scenario: No sources configured
+
+- **WHEN** no sources are configured
+- **THEN** a run makes no network requests

@@ -1,0 +1,143 @@
+# cleverfit example configuration.
+#
+# Copy this to $XDG_CONFIG_HOME/cleverfit/config.toml and edit.
+# Never commit a real configuration: subscription terms, plan prices, and keys
+# are user data.
+#
+# Secrets are read from environment variables named here. An optional
+# $XDG_CONFIG_HOME/cleverfit/.env is loaded as a local convenience; the process
+# environment wins.
+
+[general]
+currency = "USD"
+data_dir = ""            # empty means $XDG_DATA_HOME/cleverfit
+report_locale = "en"
+
+[network]
+timeout_ms = 20000
+retries = 2
+user_agent = "cleverfit/{version}"
+
+[catalog]
+frontier_scope = "fundable"          # or "all"
+frontier_price_basis = "payg_list"   # or "list" / "effective"
+
+[pricing]
+cache_unknown = "input"              # or "exclude" / "manual"
+cache_write_fallback = "input"
+
+[[sources]]
+id = "modelsdev"
+kind = "modelsdev"
+url = "https://models.dev/api.json"
+enabled = true
+
+[[sources]]
+id = "openrouter"
+kind = "openrouter"
+url = "https://openrouter.ai/api/v1/models"
+enabled = true
+
+[[sources]]
+id = "opencode-go"
+kind = "opencode-go"
+url = "https://opencode.ai/inference/go/v1/models"
+enabled = true
+
+[[sources]]
+id = "artificial-analysis"
+kind = "artificial-analysis"
+url = "https://artificialanalysis.ai/api/v2/language/models/free"
+api_key_env = "AA_API_KEY"
+enabled = true
+
+[[sources]]
+id = "manual"
+kind = "manual"
+enabled = true
+
+[funding]
+order = ["free", "subscription", "payg"]
+
+[[funding.sources]]
+id = "free"
+type = "free"
+priority = 0
+providers = ["opencode", "openrouter"]   # free offers from these providers are fundable
+
+[[funding.sources]]
+id = "go"
+type = "subscription"
+provider = "opencode-go"
+authoritative_source = "opencode-go"
+plan = "go"                 # example plan id; use the plan you actually have
+plan_price_usd = 10         # example public plan price; use your plan's price
+period = "month"
+allowance_source = "api"
+priority = 1
+
+[[funding.sources]]
+id = "openrouter"
+type = "payg"
+provider = "openrouter"
+authoritative_source = "openrouter"
+fee_percent = 5.5
+priority = 2
+
+[workloads.agentic-coding]
+input = 0.10
+output = 0.02
+cache_read = 0.87
+cache_write = 0.01
+context_p95 = 120000
+
+[workloads.agentic-coding.monthly]
+input_tokens = 10000000
+output_tokens = 2000000
+cache_read_tokens = 87000000
+cache_write_tokens = 1000000
+
+[workloads.chat]
+input = 0.65
+output = 0.30
+cache_read = 0.05
+cache_write = 0.00
+context_p95 = 32000
+
+[[tiers]]
+id = "free"
+name = "Free"
+funding = ["free"]
+selection = "best_score"
+min_score = 0
+min_speed = 0
+
+[[tiers]]
+id = "workhorse"
+name = "Workhorse"
+funding = ["free", "subscription", "payg"]
+selection = "best_score_under_ceiling"
+min_speed = 40
+# min_score omitted -> median of scored fundable paid offers
+cost_ceiling = { kind = "absolute", usd_per_1m_blended = 0.50 }
+
+[[tiers]]
+id = "almost-frontier"
+name = "Almost-frontier"
+funding = ["free", "subscription", "payg"]
+selection = "best_score_under_ceiling"
+min_speed = 40
+score_delta = 5
+cost_ceiling = { kind = "fraction_of_frontier", ratio = 0.10 }
+
+[calibration]
+examples = { free = "best-free", workhorse = ["deepseek/deepseek-v4.1-flash-1017"], almost_frontier = ["moonshotai/kimi-k3.1-pro"] }
+
+[coverage]
+price_change_threshold_percent = 2
+snapshot_freshness_days = 14
+
+[output]
+dir = ""                # empty means $XDG_DATA_HOME/cleverfit/reports
+write_json = true
+write_diff = true

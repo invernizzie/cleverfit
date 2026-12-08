@@ -1,0 +1,8 @@
+cleverfit uses public data from:
+
+- models.dev (https://models.dev), MIT licensed.
+- OpenRouter (https://openrouter.ai), public models API; usage subject to OpenRouter's terms.
+- OpenCode (https://opencode.ai), public model catalog and Go plan data; usage subject to OpenCode's terms.
+- Artificial Analysis (https://artificialanalysis.ai), free Data API. Attribution to Artificial Analysis is required; see the API documentation.
+
+cleverfit is not affiliated with or endorsed by these providers. Prices, allowances, and benchmark scores are point-in-time data and may change.

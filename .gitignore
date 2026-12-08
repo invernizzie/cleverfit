@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.cache/
+.local/
+.cleverfit/
+.env
+reports/
+*.log
+.DS_Store
