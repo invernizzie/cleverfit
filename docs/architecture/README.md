@@ -1,6 +1,6 @@
 # cleverfit architecture
 
-This directory is the durable technical reference for cleverfit. Requirements live in `openspec/`; this directory explains how the system is shaped, why, and where it is allowed to change.
+This directory is the durable technical reference for cleverfit. Requirements live in `openspec/specs/` and `openspec/changes/`; this directory explains how the system is shaped, why, and where it is allowed to change.
 
 ## What cleverfit is
 

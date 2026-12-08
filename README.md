@@ -158,7 +158,8 @@ Report a security issue through GitHub's private vulnerability reporting. Do not
 
 ## Requirements and architecture
 
-- Requirements: `openspec/changes/cleverfit-v1/` (OpenSpec change proposal, specs, design, tasks).
+- Main specs: `openspec/specs/`.
+- Archived change: `openspec/changes/archive/2026-12-08-cleverfit-v1/` (proposal, delta specs, design, completed tasks).
 - Architecture: `docs/architecture/` (overview, data model, pricing, categories, interfaces, ADRs).
 - Contributing: `CONTRIBUTING.md`.
 

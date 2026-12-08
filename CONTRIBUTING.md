@@ -1,6 +1,6 @@
 # Contributing
 
-cleverfit is spec-first. Read `openspec/changes/cleverfit-v1/` for requirements and `docs/architecture/` for the design before changing behavior.
+cleverfit is spec-first. Read `openspec/specs/` for the current requirements, `openspec/changes/archive/` for completed changes, and `docs/architecture/` for the design before changing behavior.
 
 ## Workflow
 

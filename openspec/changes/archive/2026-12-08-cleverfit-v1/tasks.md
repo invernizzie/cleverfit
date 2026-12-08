@@ -116,6 +116,6 @@
 
 - [x] 11.1 Write the `CHANGELOG.md` entry for `0.1.0`
 - [x] 11.2 Add issue templates for source drift, identity mismatch, and category-rule questions
-- [ ] 11.3 Run the final CI pipeline on the pull request
-- [ ] 11.4 Open the direct pull request and address review
-- [ ] 11.5 Archive the OpenSpec change after acceptance and sync the main specs
+- [x] 11.3 Run the final CI pipeline on the pull request
+- [x] 11.4 Open the direct pull request and address review
+- [x] 11.5 Archive the OpenSpec change after acceptance and sync the main specs
