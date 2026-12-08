@@ -18,7 +18,7 @@ The configured order defaults to:
 2. `subscription` — included quota on a paid plan.
 3. `payg` — pay-as-you-go credit.
 
-Priority is applied **after** capability and eligibility. A free model that cannot do the job does not win. Within a funding class, offers are ranked by the tier rule (usually score first, then effective price, then speed).
+Priority is applied **after** capability and eligibility. A free model that cannot do the job does not win. Within a funding class, offers are ranked by the category rule (usually score first, then effective price, then speed). If the same model is available through a subscription and through PAYG, the subscription offer is favored because the plan is already paid; PAYG would add a charge.
 
 The hierarchy is a preference, not a claim that a subscription token is free. A subscription token consumes a finite allowance, which the report shows.
 
@@ -74,7 +74,7 @@ blended = inputShare * inputPrice
         + cacheWriteShare * cacheWritePrice
 ```
 
-Shares come from the selected workload profile and must sum to 1. The default `agentic-coding` profile is cache-heavy because real agent traffic is: long stable prefixes, repeated context, and relatively little output.
+Shares come from the selected workload profile and must sum to 1. The default `agentic-coding` profile is cache-heavy because real agent traffic is: long stable prefixes, repeated context, and relatively little output. The blend is always computed by cleverfit from the configured shares; a provider-published blended price is never required or assumed.
 
 Each built-in profile carries a documented **example** monthly volume (the default `agentic-coding` example is 10M input, 2M output, 87M cache read, and 1M cache write tokens per month). This is a generic illustration, not a claim about any person's usage. `usage import` replaces it with the user's own aggregate profile.
 
@@ -89,7 +89,7 @@ When a source omits a cache price:
 - The offer's cache cost is marked `unknown`.
 - The engine applies the configured fallback policy:
   - `input` (default): use the input price as a conservative upper bound for cache reads and cache writes.
-  - `exclude`: drop the offer from cost-ranked tiers and list it in coverage.
+  - `exclude`: drop the offer from cost-ranked categories and list it in coverage.
   - `manual`: use a configured value.
 - The report labels the resulting price as an estimate, shows the fallback used, and states the direction of the error. Using the input price overestimates cache-read cost, which is safe for ranking: a model is not recommended because a missing discount made it look cheaper.
 

@@ -6,16 +6,16 @@ Convert list prices and funding terms into effective per-token prices and monthl
 
 ### Requirement: Funding sources and priority
 
-Configuration SHALL define funding sources of type `free`, `subscription`, or `payg`, with a configurable priority order defaulting to free, subscription, pay-as-you-go. The system SHALL apply priority only after a candidate meets the tier's capability and eligibility requirements.
+Configuration SHALL define funding sources of type `free`, `subscription`, or `payg`, with a configurable priority order defaulting to free, subscription, pay-as-you-go. The system SHALL apply priority only after a candidate meets the category's capability and eligibility requirements.
 
 #### Scenario: Free wins over a cheaper subscription
 
-- **WHEN** a free offer and a subscription offer both meet a tier's requirements
+- **WHEN** a free offer and a subscription offer both meet a category's requirements
 - **THEN** the free offer is preferred even if the subscription's effective per-token price is lower
 
 #### Scenario: Ineligible free model
 
-- **WHEN** a free offer fails the tier's capability or feature requirements
+- **WHEN** a free offer fails the category's capability or feature requirements
 - **THEN** it does not receive priority and the next eligible funding source is considered
 
 ### Requirement: Pay-as-you-go pricing
@@ -87,6 +87,15 @@ The system SHALL provide built-in workload profiles and allow configuration over
 
 - **WHEN** no local usage profile exists
 - **THEN** the report uses the built-in example volume, labels it as an example, and tells the user how to import their own
+
+### Requirement: Computed blended price
+
+The system SHALL compute a blended USD-per-1M price from the configured workload shares and the offer's input, output, cache-read, and cache-write prices. It SHALL NOT require or assume a provider-published blended price. The report SHALL show the mix used and the resulting blend.
+
+#### Scenario: Provider publishes separate prices
+
+- **WHEN** a provider publishes input, output, cache-read, and cache-write prices but no blended price
+- **THEN** cleverfit computes the blended price from the configured workload mix and the report shows the mix and the result
 
 ### Requirement: Context tiers and time multipliers
 

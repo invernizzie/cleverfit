@@ -57,12 +57,12 @@ The system SHALL merge model records only when they share an exact canonical ide
 
 ### Requirement: Fundable and reference-only offers
 
-The catalog SHALL mark an offer as fundable only when a configured funding source explicitly covers its provider. Offers from providers with no configured funding source SHALL be reference-only. The tier engine SHALL consider only fundable offers. When a dedicated adapter is authoritative for a provider, the system SHALL NOT create duplicate fundable offers from a general catalog source.
+The catalog SHALL mark an offer as fundable only when a configured funding source explicitly covers its provider. Offers from providers with no configured funding source SHALL be reference-only. The category engine SHALL consider only fundable offers. When a dedicated adapter is authoritative for a provider, the system SHALL NOT create duplicate fundable offers from a general catalog source.
 
 #### Scenario: Unmapped provider
 
 - **WHEN** models.dev lists models from a provider with no configured funding source
-- **THEN** those offers are reference-only and are excluded from tier ranking
+- **THEN** those offers are reference-only and are excluded from category ranking
 
 #### Scenario: Dedicated adapter authority
 

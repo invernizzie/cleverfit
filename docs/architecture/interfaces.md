@@ -4,7 +4,7 @@ This document defines the contracts between the CLI, the source adapters, the co
 
 ## Source adapter contract
 
-Every source implements one interface. Adapters fetch and normalize; they never compute effective prices or tiers.
+Every source implements one interface. Adapters fetch and normalize; they never compute effective prices or categories.
 
 ```ts
 export interface SourceAdapter {
@@ -97,7 +97,7 @@ export interface SourceOffer {
 export interface SourceScore {
   sourceNativeModelId: string;
   scoreName: string;
-  category: string;
+  dimension: string;
   score: number;
   speedTokensPerSecond?: number;
   fetchedAt: string;
@@ -113,7 +113,7 @@ export interface SourceScore {
 - Keep source-specific parsing in the adapter; the core sees only normalized data.
 - A malformed record is a warning and is skipped; it does not crash the run.
 - Manual adapters read config and produce the same shapes with `provenance: "manual"`.
-- Paginate where the source paginates. The Artificial Analysis free API returns 200 models per page (four pages as of 2026-12-08); the adapter fetches every page and merges the results rather than assuming one page is the whole catalog. Four pages per refresh stays well inside the free tier's 100 requests per 24 hours.
+- Paginate where the source paginates. The Artificial Analysis free API returns 200 models per page (four pages as of 2026-12-08); the adapter fetches every page and merges the results rather than assuming one page is the whole catalog. Four pages per refresh stays well inside the free tier's 100 requests per 24 hours. The free tier's coding and agentic indices were null across all four pages (781 models) on 2026-12-08; the adapter records missing scores in coverage rather than inventing them.
 
 ## Configuration
 
@@ -136,7 +136,7 @@ user_agent = "cleverfit/{version}"
 
 [catalog]
 frontier_scope = "fundable"          # or "all"
-frontier_price_basis = "payg_list"   # or "list" / "effective"
+frontier_price_basis = "list"        # or "effective"
 
 [pricing]
 cache_unknown = "input"              # or "exclude" / "manual"
@@ -220,30 +220,38 @@ cache_read = 0.05
 cache_write = 0.00
 context_p95 = 32000
 
-# Tiers are a configurable list; ids and names are not reserved.
-[[tiers]]
+# Categories are a configurable list; ids and names are not reserved. They are
+# independent, and their order here is presentation order, not a ranking.
+# Every numeric criterion is configurable per category.
+[[categories]]
 id = "free"
 name = "Free"
+intended_use = "Best no-cost option for low-stakes work"
 funding = ["free"]
 selection = "best_score"
 min_score = 0
 min_speed = 0
+max_results = 10
 
-[[tiers]]
+[[categories]]
 id = "workhorse"
 name = "Workhorse"
+intended_use = "Everyday work; good capability, speed, and low cost"
 funding = ["free", "subscription", "payg"]
 selection = "best_score_under_ceiling"
 min_speed = 40
+max_results = 10
 # min_score omitted -> median of scored fundable paid offers
 cost_ceiling = { kind = "absolute", usd_per_1m_blended = 0.50 }
 
-[[tiers]]
+[[categories]]
 id = "almost-frontier"
 name = "Almost-frontier"
+intended_use = "Near-frontier capability at a fraction of the frontier cost"
 funding = ["free", "subscription", "payg"]
 selection = "best_score_under_ceiling"
 min_speed = 40
+max_results = 10
 score_delta = 5
 cost_ceiling = { kind = "fraction_of_frontier", ratio = 0.10 }
 
@@ -264,8 +272,10 @@ write_diff = true
 
 - Unknown keys are errors, not ignored, unless prefixed with `x-`.
 - The complete user-editable configuration is plain TOML with stable keys. An agent can inspect and edit the file directly; there is no hidden settings store or database.
+- Categories are independent; the configured order is presentation order, not a ranking. Each category has an intended use.
+- Every numeric criterion is configurable per category; the blended price is computed from the workload mix, never assumed from the provider.
 - Workload shares must sum to 1 within tolerance.
-- Tiers must reference known funding sources.
+- Categories must reference known funding sources.
 - A provider with a dedicated adapter must name it in `authoritative_source`; general catalogs then supply metadata only, and duplicate fundable offers are refused.
 - A funding source without `authoritative_source` may fund offers from any enabled source whose provider it names.
 - A subscription with no plan price or no allowance is valid but its effective price is unavailable; the report says so.
@@ -345,27 +355,30 @@ Data directory: `$XDG_DATA_HOME/cleverfit` by default, overridable.
   "profile": "agentic-coding",
   "catalog": { "schemaVersion": 1, "sources": [] },
   "thresholds": {},
-  "tiers": [
+  "categories": [
     {
       "id": "workhorse",
-      "pick": {
-        "modelId": "deepseek/deepseek-v4.1-flash-1017",
-        "offerId": "opencode-go/deepseek-v4.1-flash/go",
-        "fundingSourceId": "go",
-        "score": 48.2,
-        "speed": 75.0,
-        "effectivePrice": {
-          "input": 0.015,
-          "output": 0.06,
-          "cacheRead": 0.0003,
-          "cacheWrite": null,
-          "blendedUsdPer1m": 0.021
-        },
-        "allowanceConsumption": 0.248,
-        "constraints": [],
-        "evidence": []
-      },
-      "alternatives": []
+      "intendedUse": "Everyday work; good capability, speed, and low cost.",
+      "ranked": [
+        {
+          "rank": 1,
+          "modelId": "deepseek/deepseek-v4.1-flash-1017",
+          "offerId": "opencode-go/deepseek-v4.1-flash/go",
+          "fundingSourceId": "go",
+          "score": 48.2,
+          "speed": 75.0,
+          "effectivePrice": {
+            "input": 0.015,
+            "output": 0.06,
+            "cacheRead": 0.0003,
+            "cacheWrite": null,
+            "blendedUsdPer1m": 0.021
+          },
+          "allowanceConsumption": 0.248,
+          "constraints": [],
+          "evidence": []
+        }
+      ]
     }
   ],
   "coverage": {
@@ -392,19 +405,19 @@ The schema is versioned. Additive fields are allowed within a major version; rem
 5. Add a `[[sources]]` example to `config.example.toml`.
 6. Document the source, its terms, and its attribution in `docs/architecture/README.md` or `docs/sources.md`.
 
-No pricing, tier, or report code changes.
+No pricing, category, or report code changes.
 
 ### Add a benchmark input
 
 1. Add a `[[benchmarks]]` block pointing at a JSON or CSV file, or implement a benchmark adapter.
-2. Each score must include a model reference, score name, category, date, and source.
+2. Each score must include a model reference, score name, dimension, date, and source.
 3. Add example rows to `examples/benchmarks/`.
-4. The tier engine picks up the score through the configured `score_name`.
+4. The category engine picks up the score through the configured `score_name`.
 
 ### Add a funding source
 
 1. Add a `[[funding.sources]]` block.
-2. If the source computes effective prices differently, extend the pricing engine with a named strategy and tests; do not special-case it in tier code.
+2. If the source computes effective prices differently, extend the pricing engine with a named strategy and tests; do not special-case it in category code.
 
 ## Error and warning model
 

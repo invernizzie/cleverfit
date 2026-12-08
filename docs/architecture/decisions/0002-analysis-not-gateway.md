@@ -5,11 +5,11 @@
 
 ## Context
 
-Router.com, OpenRouter Auto, and similar products choose a model per request. The product requirement is different: a periodic, benchmark-driven tier list with manual task-to-model selection. Building a gateway would add latency, failover, streaming, caching, and spend-control scope that the product does not need.
+Router.com, OpenRouter Auto, and similar products choose a model per request. The product requirement is different: a periodic, benchmark-driven category list with manual task-to-model selection. Building a gateway would add latency, failover, streaming, caching, and spend-control scope that the product does not need.
 
 ## Decision
 
-cleverfit never sits in the request path. It fetches public data, computes effective prices and tiers, and emits a report and JSON. It does not proxy, route, call model providers, or change agent configuration.
+cleverfit never sits in the request path. It fetches public data, computes effective prices and categories, and emits a report and JSON. It does not proxy, route, call model providers, or change agent configuration.
 
 ## Consequences
 
@@ -21,4 +21,4 @@ cleverfit never sits in the request path. It fetches public data, computes effec
 ## Alternatives considered
 
 - **Gateway.** Much larger surface and a different product. Rejected.
-- **Per-request routing library.** Would require a runtime integration and does not serve the tier-list requirement.
+- **Per-request routing library.** Would require a runtime integration and does not serve the category-list requirement.

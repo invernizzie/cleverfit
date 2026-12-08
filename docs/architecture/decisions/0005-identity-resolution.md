@@ -5,7 +5,7 @@
 
 ## Context
 
-The same model appears under different ids across models.dev, OpenRouter, OpenCode Go, and Artificial Analysis. Fuzzy name matching can merge different models or split the same one. A wrong merge corrupts prices and tiers.
+The same model appears under different ids across models.dev, OpenRouter, OpenCode Go, and Artificial Analysis. Fuzzy name matching can merge different models or split the same one. A wrong merge corrupts prices and categories.
 
 ## Decision
 

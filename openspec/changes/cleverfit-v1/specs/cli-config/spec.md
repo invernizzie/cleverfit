@@ -28,7 +28,7 @@ The complete user-editable configuration SHALL be a plain-text TOML file with st
 
 #### Scenario: Agent edits a setting
 
-- **WHEN** an agent changes a tier definition, funding source, workload, or output setting in the TOML file
+- **WHEN** an agent changes a category definition, funding source, workload, or output setting in the TOML file
 - **THEN** the next command uses the new value without a migration or hidden copy
 
 #### Scenario: No opaque settings
@@ -74,12 +74,12 @@ Commands that produce structured output SHALL support `--json` without changing 
 
 ### Requirement: Extensibility
 
-Adding a source adapter or benchmark input SHALL not require changes to the pricing, tier, or reporting cores.
+Adding a source adapter or benchmark input SHALL not require changes to the pricing, category, or reporting cores.
 
 #### Scenario: New source adapter
 
 - **WHEN** a new adapter supplies normalized records
-- **THEN** pricing, tier, and reporting consume them without core edits
+- **THEN** pricing, category, and reporting consume them without core edits
 
 ### Requirement: Network discipline
 

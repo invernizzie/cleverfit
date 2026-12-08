@@ -6,7 +6,7 @@ Produce human-readable and machine-readable outputs with a change diff, coverage
 
 ### Requirement: Markdown report
 
-The Markdown report SHALL contain a run header with date and source status, tier cards with the pick, alternatives, and evidence, a frontier and calibration table, the change diff, coverage, methodology, and attribution.
+The Markdown report SHALL contain a run header with date and source status, category cards with a sorted list of qualifying models, the recommended pick highlighted, evidence, and the category's intended use, a frontier and calibration table, the change diff, coverage, methodology, and attribution.
 
 #### Scenario: Degraded run
 
@@ -20,16 +20,16 @@ The system SHALL emit `recommendations.json` with a versioned schema containing 
 #### Scenario: JSON consumer
 
 - **WHEN** a downstream script reads `recommendations.json`
-- **THEN** it can obtain each tier's pick, price, score, funding source, and alternatives without parsing Markdown
+- **THEN** it can obtain each category's sorted list, with the pick, price, score, funding source, and allowance impact for every entry, without parsing Markdown
 
 ### Requirement: Diff
 
-The diff SHALL include new and removed models, price changes above a configurable threshold, score changes, tier moves, allowance changes, and source failures. The diff SHALL be available inside the report and as a standalone file.
+The diff SHALL include new and removed models, price changes above a configurable threshold, score changes, category moves, allowance changes, and source failures. The diff SHALL be available inside the report and as a standalone file.
 
 #### Scenario: Price increase
 
 - **WHEN** a model's input price rises by 10% and the threshold is 2%
-- **THEN** the diff lists the old and new prices and any tier move
+- **THEN** the diff lists the old and new prices and any category move
 
 ### Requirement: Subscription cost presentation
 

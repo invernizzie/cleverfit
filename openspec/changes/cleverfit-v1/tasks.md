@@ -10,12 +10,12 @@
 
 ## 2. Configuration and secrets
 
-- [ ] 2.1 Define the config schema for general, network, sources, funding, workloads, tiers, calibration, coverage, and output, including arbitrary tier ids, names, capability criteria, and economics criteria
+- [ ] 2.1 Define the config schema for general, network, sources, funding, workloads, categories, calibration, coverage, and output, including arbitrary category ids, names, capability criteria, and economics criteria
 - [ ] 2.2 Implement config loading with precedence: flags, environment, XDG file, defaults
 - [ ] 2.3 Implement XDG config and data path resolution with test overrides
 - [ ] 2.4 Implement `init` to create a commented config and print its path without writing secrets
 - [ ] 2.5 Implement secret resolution from `api_key_env` and optional `$XDG_CONFIG_HOME/cleverfit/.env`, with redaction
-- [ ] 2.6 Validate workloads (shares sum to one), funding references, tiers, and units; produce actionable errors
+- [ ] 2.6 Validate workloads (shares sum to one), funding references, categories, and units; produce actionable errors
 - [ ] 2.7 Add config fixtures for valid, invalid, and partial configurations
 - [ ] 2.8 Validate funding authority mapping (no duplicate fundable offers from a general catalog), frontier scope and basis, cache fallback policy, and example monthly volumes
 - [ ] 2.9 Add an agent-editable configuration contract test: every user-editable setting is documented in `config.example.toml` with stable keys and no hidden store
@@ -48,7 +48,7 @@
 - [ ] 5.2 Implement pay-as-you-go pricing with fees
 - [ ] 5.3 Implement subscription pricing with plan price and per-model monthly allowance
 - [ ] 5.4 Implement allowance consumption and the over-one-month flag
-- [ ] 5.5 Implement workload blending over input, output, cache read, and cache write shares
+- [ ] 5.5 Implement workload blending over input, output, cache read, and cache write shares; compute the blend from configured shares and never require a provider-published blend
 - [ ] 5.6 Implement the cache-price fallback policy (`input`, `exclude`, `manual`) with provenance
 - [ ] 5.7 Implement context-tier selection from `context_p95`
 - [ ] 5.8 Implement optional time-multiplier weighting and peak reporting
@@ -60,17 +60,17 @@
 - [ ] 5.14 Set the default cache fallback to input price and test the estimate flag and direction
 - [ ] 5.15 Add unit tests for every formula, edge case, and missing-data path
 
-## 6. Tier engine
+## 6. Category engine
 
 - [ ] 6.1 Implement benchmark score ingestion from the catalog and optional benchmark files
 - [ ] 6.2 Implement the frontier computation and configurable scope
 - [ ] 6.3 Implement eligibility filters: score, speed, context, features, training, ZDR, region, rate limits
-- [ ] 6.4 Implement the configurable tier list and declarative rules; ship free, workhorse, and almost-frontier as the default set
+- [ ] 6.4 Implement the configurable category list, all per-category numeric criteria, and declarative rules; ship free, workhorse, and almost-frontier as the default set
 - [ ] 6.5 Implement selection strategies and deterministic tie-breaks
 - [ ] 6.6 Implement calibration against configured example models
-- [ ] 6.7 Implement alternative selection and exclusion reporting
-- [ ] 6.8 Implement fundable-only frontier scope and the pay-as-you-go list-price basis
-- [ ] 6.9 Implement funding-class-first selection and alternatives from the other classes
+- [ ] 6.7 Implement sorted category results, configurable result limits, and exclusion reporting
+- [ ] 6.8 Implement fundable-only frontier scope and the published list-price basis
+- [ ] 6.9 Implement funding-class-first selection, the ranked list from the selected class, and alternatives from the other classes
 - [ ] 6.10 Derive the workhorse floor from scored fundable paid offers
 - [ ] 6.11 Add tests for lexicographic selection, fundable scope, price basis, ceilings, tie-breaks, missing scores, and determinism
 
@@ -78,7 +78,7 @@
 
 - [ ] 7.1 Implement the Markdown report renderer with all required sections
 - [ ] 7.2 Implement the versioned `recommendations.json` writer
-- [ ] 7.3 Implement the diff engine for models, prices, scores, tiers, allowances, and sources
+- [ ] 7.3 Implement the diff engine for models, prices, scores, categories, allowances, and sources
 - [ ] 7.4 Implement coverage rendering for unmatched, unscored, stale, missing-cache, and excluded items
 - [ ] 7.5 Add the Artificial Analysis attribution and models.dev MIT notice to the report footer and README
 - [ ] 7.6 Add a privacy check that fails tests if prompts, messages, or keys appear in outputs
@@ -110,12 +110,12 @@
 - [ ] 10.5 Run `check --strict` and resolve actionable warnings
 - [ ] 10.6 Update `README.md`, `docs/architecture/`, and `config.example.toml` with the final behavior
 - [ ] 10.7 Validate the live Go allowance values per plan and update the example config if needed
-- [ ] 10.8 Confirm reference-only providers do not enter tiers and that coverage counts are reasonable
+- [ ] 10.8 Confirm reference-only providers do not enter categories and that coverage counts are reasonable
 
 ## 11. Release
 
 - [ ] 11.1 Write the `CHANGELOG.md` entry for `0.1.0`
-- [ ] 11.2 Add issue templates for source drift, identity mismatch, and tier-rule questions
+- [ ] 11.2 Add issue templates for source drift, identity mismatch, and category-rule questions
 - [ ] 11.3 Run the final CI pipeline on the pull request
 - [ ] 11.4 Open the direct pull request and address review
 - [ ] 11.5 Archive the OpenSpec change after acceptance and sync the main specs

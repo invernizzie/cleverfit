@@ -19,7 +19,7 @@ cleverfit is spec-first. Read `openspec/changes/cleverfit-v1/` for requirements 
 
 ## Adding a benchmark input
 
-Add a score file with a model reference, score name, category, date, and source. The tier engine consumes it without core changes.
+Add a score file with a model reference, score name, dimension, date, and source. The category engine consumes it without core changes.
 
 ## Boundaries
 

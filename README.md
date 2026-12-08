@@ -4,7 +4,7 @@ Benchmark-driven model economics for personal AI agent fleets.
 
 **Status:** specification stage. The requirements and architecture are complete; implementation has not started. The working name will change before a stable release.
 
-cleverfit answers one recurring question: given the models you can reach right now, which model is the best choice in each capability tier? It refreshes public catalogs, benchmark scores, subscription allowances, and credit prices, then emits a ranked report and a diff against the previous run.
+cleverfit answers one recurring question: given the models you can reach right now, which model is the best choice in each capability category? It refreshes public catalogs, benchmark scores, subscription allowances, and credit prices, then emits a ranked report and a diff against the previous run.
 
 It is not a gateway, proxy, or router. It does not sit in the request path, choose a model per request, or change an agent's configuration. Task-to-model selection stays a human decision.
 
@@ -12,7 +12,7 @@ It is not a gateway, proxy, or router. It does not sit in the request path, choo
 
 - Fetches models.dev, OpenRouter, OpenCode Go, and Artificial Analysis data into reproducible snapshots.
 - Prices free, subscription, and pay-as-you-go funding, including cache reads and monthly allowances.
-- Assigns benchmark-driven tiers from a configurable tier list; the defaults are free, workhorse, and almost-frontier.
+- Assigns benchmark-driven categories from a configurable category list; the defaults are free, workhorse, and almost-frontier.
 - Keeps the complete user-editable configuration in plain TOML with stable keys, so an agent can read and edit it directly.
 - Emits Markdown, versioned JSON, and a change diff with coverage and attribution.
 
@@ -32,7 +32,7 @@ Personal subscription terms, plan prices, API keys, and usage data are local. Th
 ## Requirements and architecture
 
 - Requirements: `openspec/changes/cleverfit-v1/` (OpenSpec change proposal and specs).
-- Architecture: `docs/architecture/` (overview, data model, pricing, tiers, interfaces, ADRs).
+- Architecture: `docs/architecture/` (overview, data model, pricing, categories, interfaces, ADRs).
 
 ## Contributing
 

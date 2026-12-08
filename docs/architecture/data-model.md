@@ -1,6 +1,6 @@
 # Data model
 
-The catalog is a single versioned JSON document (`catalog.json`) produced from immutable raw snapshots. It is the only input the pricing and tier engines need.
+The catalog is a single versioned JSON document (`catalog.json`) produced from immutable raw snapshots. It is the only input the pricing and category engines need.
 
 ## Snapshots
 
@@ -92,11 +92,11 @@ The same model can have several offers, each with its own price and funding sour
 
 ### Offer universe and authority
 
-- **Fundable offer:** a configured funding source explicitly covers the offer's provider. Only fundable offers participate in tier ranking.
-- **Reference-only offer:** the provider has no configured funding path. The offer stays in the catalog for context, coverage, and future configuration, but it never enters a tier.
+- **Fundable offer:** a configured funding source explicitly covers the offer's provider. Only fundable offers participate in category ranking.
+- **Reference-only offer:** the provider has no configured funding path. The offer stays in the catalog for context, coverage, and future configuration, but it never enters a category.
 - **Authoritative adapter:** for a provider with a dedicated adapter, that adapter is the only source of fundable offers. General catalogs such as models.dev supply model metadata and identifiers for the same provider, not duplicate offers.
 
-The default frontier scope is the set of fundable models. A config option may widen it to the full catalog, in which case the report says so. This keeps a 10,000-model catalog from turning the tier population into noise.
+The default frontier scope is the set of fundable models. A config option may widen it to the full catalog, in which case the report says so. This keeps a 10,000-model catalog from turning the category population into noise.
 
 ## Price schedule
 
@@ -151,7 +151,7 @@ Shares must sum to 1. The built-in profiles carry a documented **example** month
   "modelId": "moonshotai/kimi-k3.1-pro",
   "source": "artificial-analysis",
   "scoreName": "artificial_analysis_intelligence_index",
-  "category": "headline",
+  "dimension": "headline",
   "score": 57.4,
   "speedTokensPerSecond": 61.2,
   "fetchedAt": "2026-12-08T16:00:00Z",
@@ -159,16 +159,17 @@ Shares must sum to 1. The built-in profiles carry a documented **example** month
 }
 ```
 
-Scores are keyed by model and score name. A model can have a headline score and optional category scores. The tier engine uses the configured score name, defaulting to the headline index. Missing is unknown; it is never zero.
+Scores are keyed by model and score name. A model can have a headline score and optional dimension scores. The category engine uses the configured score name, defaulting to the headline index. Missing is unknown; it is never zero.
 
-## Tier rule
+## Category rule
 
-The tier list is configuration. The engine evaluates the configured list; ids and names are not reserved. The default set ships `free`, `workhorse`, and `almost-frontier`. Each entry is one rule:
+The category list is configuration. The engine evaluates the configured list; ids and names are not reserved. Categories are independent, and list order is presentation order, not a ranking. The default set ships `free`, `workhorse`, and `almost-frontier`. Each entry is one rule:
 
 ```json
 {
   "id": "workhorse",
   "name": "Workhorse",
+  "intendedUse": "Everyday work; good capability, speed, and low cost.",
   "eligibility": {
     "minScore": null,
     "minSpeed": 40,
@@ -179,27 +180,32 @@ The tier list is configuration. The engine evaluates the configured list; ids an
   },
   "costCeiling": { "kind": "absolute", "usdPer1mBlended": 0.5 },
   "selection": "best_score_under_ceiling",
-  "maxAlternatives": 3
+  "maxResults": 10
 }
 ```
 
-Rules are declarative. The engine does not contain tier-specific branches; it evaluates the configured rule against each offer.
+Rules are declarative. The engine does not contain category-specific branches; it evaluates the configured rule against each offer.
 
-## Recommendation
+## Category result
 
 ```json
 {
-  "tier": "workhorse",
-  "modelId": "deepseek/deepseek-v4.1-flash-1017",
-  "offerId": "opencode-go/deepseek-v4.1-flash/go",
-  "fundingSourceId": "go",
-  "score": 48.2,
-  "speed": 75.0,
-  "effectivePrice": { "blendedUsdPer1m": 0.021, "input": 0.015, "output": 0.06 },
-  "allowanceConsumption": 0.248,
-  "evidence": ["..."],
-  "constraints": [],
-  "alternatives": []
+  "category": "workhorse",
+  "intendedUse": "Everyday work; good capability, speed, and low cost.",
+  "ranked": [
+    {
+      "rank": 1,
+      "modelId": "deepseek/deepseek-v4.1-flash-1017",
+      "offerId": "opencode-go/deepseek-v4.1-flash/go",
+      "fundingSourceId": "go",
+      "score": 48.2,
+      "speed": 75.0,
+      "effectivePrice": { "blendedUsdPer1m": 0.021, "input": 0.015, "output": 0.06 },
+      "allowanceConsumption": 0.248,
+      "evidence": ["..."],
+      "constraints": []
+    }
+  ]
 }
 ```
 
@@ -225,5 +231,5 @@ For a provider with a dedicated adapter, that adapter is authoritative for offer
 - Every model has at least one source-native id in `aliases`.
 - Every price and score has `sourceId` and `fetchedAt`.
 - A model with no score has no recommendation.
-- Unresolved models never enter the tier engine.
+- Unresolved models never enter the category engine.
 - Manual entries are marked `provenance: "manual"`.

@@ -4,7 +4,7 @@ This directory is the durable technical reference for cleverfit. Requirements li
 
 ## What cleverfit is
 
-A periodic model-economics engine for personal AI agent fleets. It answers one question: **given the models a person can reach right now, which model is the best choice in each capability tier?** It refreshes from public catalogs, benchmark data, and subscription terms, then emits a ranked report and a diff against the previous run.
+A periodic model-economics engine for personal AI agent fleets. It answers one question: **given the models a person can reach right now, which model is the best choice in each capability category?** It refreshes from public catalogs, benchmark data, and subscription terms, then emits a ranked report and a diff against the previous run.
 
 It is not a gateway, proxy, or router. It makes no request-path decisions and changes no agent configuration. Task-to-model selection remains a human decision.
 
@@ -14,7 +14,7 @@ It is not a gateway, proxy, or router. It makes no request-path decisions and ch
 2. **Explainable.** Every price and recommendation shows its inputs: list price, funding source, plan price, allowance, fee, workload mix, score, and source date.
 3. **Honest about missing data.** A missing benchmark, cache price, or source never becomes zero or a silent guess. It becomes an explicit coverage entry.
 4. **Safe by default.** No secrets in the repository, no personal usage data in outputs, no telemetry, and network access only to configured sources.
-5. **Extensible at the edges.** New sources, subscriptions, and benchmark inputs are adapters or config. The pricing, tier, and reporting cores stay stable.
+5. **Extensible at the edges.** New sources, subscriptions, and benchmark inputs are adapters or config. The pricing, category, and reporting cores stay stable.
 6. **Agent-editable.** The complete user-editable configuration is plain TOML with stable keys. An agent can read and change it directly; there is no hidden settings store.
 7. **Small.** One CLI, a library, a handful of adapters, fixture-based tests. No service, database, or daemon.
 
@@ -34,7 +34,7 @@ It is not a gateway, proxy, or router. It makes no request-path decisions and ch
               +--------------------------------------------------+
               |                    cleverfit                     |
               |                                                  |
-              |  fetch -> snapshot -> normalize -> price -> tier |
+              |  fetch -> snapshot -> normalize -> price -> category |
               |                                      -> report   |
               +------------------------+-------------------------+
                                        |
@@ -49,19 +49,19 @@ It is not a gateway, proxy, or router. It makes no request-path decisions and ch
 | `sources/` | Fetch and normalize each external source | HTTP, source schemas, source-specific quirks |
 | `catalog/` | Build the normalized catalog and resolve identities | Canonical ids, aliases, unresolved matches |
 | `pricing/` | Apply funding sources, fees, allowances, and workload profiles | Effective prices, allowance consumption, provenance |
-| `tiers/` | Score models, derive the frontier, apply tier rules | Eligibility, selection, tie-breaks, calibration |
+| `categories/` | Score models, derive the frontier, apply category rules | Eligibility, selection, tie-breaks, calibration |
 | `report/` | Render Markdown, JSON, and the diff | Output schema, coverage, attribution |
 | `config/` | Resolve configuration and secrets | Precedence, validation, XDG paths |
 | `cli/` | Command surface and exit codes | Flags, help, diagnostics |
 
-The dependency direction is one way: `cli -> config -> sources -> catalog -> pricing -> tiers -> report`. Lower layers never import higher layers.
+The dependency direction is one way: `cli -> config -> sources -> catalog -> pricing -> categories -> report`. Lower layers never import higher layers.
 
 ## Data flow
 
 1. **Refresh.** Each enabled source is fetched with a timeout and bounded retries. The raw payload, URL, fetch time, and content hash are written to an immutable snapshot. A failed source keeps its last successful snapshot and is marked stale.
 2. **Normalize.** Source adapters map their payloads to the shared model, offer, price, and score shapes. Identity resolution merges only exact canonical ids or configured aliases. Everything else is reported as unresolved.
 3. **Price.** For each offer, the pricing engine computes effective prices for every applicable funding source under the selected workload profile. Subscription offers also get an allowance-consumption estimate.
-4. **Rank.** The tier engine filters by eligibility and constraints, computes the frontier, applies the tier rules, and selects one pick plus alternatives per tier.
+4. **Rank.** The category engine filters by eligibility and constraints, computes the frontier, applies the category rules, and returns a sorted list per category with the pick first.
 5. **Report.** The report engine renders the human report, the versioned JSON, and the diff. Coverage and attribution are mandatory sections.
 
 ## Invariants
@@ -69,14 +69,14 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 - A snapshot is immutable. A refresh never edits an older snapshot.
 - Every offer belongs to exactly one model and one funding source.
 - Every price and score keeps its source id and fetch date.
-- Only fundable offers are ranked. Reference-only offers stay in the catalog for context and coverage but never enter a tier.
+- Only fundable offers are ranked. Reference-only offers stay in the catalog for context and coverage but never enter a category.
 - A model without a score is never ranked.
 - Cache prices are never treated as zero by default.
 - Funding priority never overrides a capability or eligibility failure.
-- Funding-class selection within a tier is lexicographic: free, then subscription, then pay-as-you-go.
-- Tier definitions are configuration; the engine has no hardcoded tier names or criteria.
+- Funding-class selection within a category is lexicographic: free, then subscription, then pay-as-you-go. A subscription-included offer is favored over paying again through PAYG for the same model.
+- Category definitions are configuration; the engine has no hardcoded category names or criteria.
 - Every user-editable setting is represented in the TOML configuration file.
-- Relative tier ceilings use the frontier's pay-as-you-go list-price blend, not its subscription-effective blend.
+- Relative category ceilings use the frontier's published list-price blend, not its subscription-effective blend.
 - Subscription allowance consumption is exclusive-use; alternative recommendations are never summed into one portfolio figure.
 - A recommendation never causes a network call or a configuration write.
 - Outputs never contain prompts, responses, messages, tool output, or secret values.
@@ -88,10 +88,10 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 |---|---|
 | One source times out or returns malformed data | Keep the last snapshot, mark the source stale, continue, report the failure |
 | No source is readable | Exit nonzero; no recommendations are fabricated |
-| Missing benchmark scores | Keep the model in coverage; exclude it from ranked tiers |
+| Missing benchmark scores | Keep the model in coverage; exclude it from ranked categories |
 | Missing cache price | Use an explicit configurable fallback and flag the cost as uncertain |
 | Invalid configuration | Exit nonzero with the file and problem named |
-| Missing API key | Continue with unscored tiers and name the missing variable |
+| Missing API key | Continue with unscored categories and name the missing variable |
 | Rate limit | Back off, use cached data, report the limit; never bypass it |
 
 ## Security and privacy
@@ -104,14 +104,14 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 
 ## Extension points
 
-- **Source adapter:** implement the adapter contract in `docs/architecture/interfaces.md`, register a `[[sources]]` block, and map the payload to normalized records. No pricing or tier code changes.
+- **Source adapter:** implement the adapter contract in `docs/architecture/interfaces.md`, register a `[[sources]]` block, and map the payload to normalized records. No pricing or category code changes.
 - **Funding source:** add a `[[funding.sources]]` block with a type and priority. Subscription allowances can come from an adapter field or a manual table.
-- **Benchmark input:** add a `[[benchmarks]]` block or a local file with model ids, scores, category, and date. The tier engine consumes it without changes.
+- **Benchmark input:** add a `[[benchmarks]]` block or a local file with model ids, scores, dimension, and date. The category engine consumes it without changes.
 - **Workload profile:** add a `[workloads.<id>]` block or import local usage.
 
 ## Testing
 
-- Unit tests for pricing, allowances, fees, blending, context tiers, time multipliers, identity resolution, tier eligibility, and tie-breaks.
+- Unit tests for pricing, allowances, fees, blending, context tiers, time multipliers, identity resolution, category eligibility, and tie-breaks.
 - Fixture tests for every source adapter using small checked-in JSON files.
 - A golden report test over a fixed catalog.
 - CLI integration tests with `refresh --offline` and `report` against fixtures.
@@ -122,6 +122,6 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 
 - `data-model.md` — the normalized catalog, provenance, and identity resolution.
 - `pricing-model.md` — funding math, cache, allowances, and worked examples.
-- `tier-model.md` — benchmark scores, frontier, tier rules, and calibration.
+- `category-model.md` — benchmark scores, frontier, category rules, and calibration.
 - `interfaces.md` — adapter contract, configuration, CLI, outputs, and exit codes.
 - `decisions/` — short records for the choices that constrain the design.

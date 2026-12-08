@@ -23,7 +23,7 @@ user_agent = "cleverfit/{version}"
 
 [catalog]
 frontier_scope = "fundable"          # or "all"
-frontier_price_basis = "payg_list"   # or "list" / "effective"
+frontier_price_basis = "list"        # or "effective"
 
 [pricing]
 cache_unknown = "input"              # or "exclude" / "manual"
@@ -87,6 +87,8 @@ authoritative_source = "openrouter"
 fee_percent = 5.5
 priority = 2
 
+# Workload shares are configuration. cleverfit computes the blended price from
+# these shares; a provider-published blended price is never assumed.
 [workloads.agentic-coding]
 input = 0.10
 output = 0.02
@@ -107,32 +109,40 @@ cache_read = 0.05
 cache_write = 0.00
 context_p95 = 32000
 
-# Tiers are a configurable list. The three below are the default examples;
+# Categories are a configurable list. They are independent, and their order here
+# is presentation order, not a ranking. The three below are the default examples;
 # rename them, change their capability and economics criteria, add, or remove
-# tiers. The engine evaluates exactly what is defined here.
-[[tiers]]
+# categories. Every numeric criterion is configurable per category. The engine
+# evaluates exactly what is defined here.
+[[categories]]
 id = "free"
 name = "Free"
+intended_use = "Best no-cost option for low-stakes work"
 funding = ["free"]
 selection = "best_score"
 min_score = 0
 min_speed = 0
+max_results = 10
 
-[[tiers]]
+[[categories]]
 id = "workhorse"
 name = "Workhorse"
+intended_use = "Everyday work; good capability, speed, and low cost"
 funding = ["free", "subscription", "payg"]
 selection = "best_score_under_ceiling"
 min_speed = 40
+max_results = 10
 # min_score omitted -> median of scored fundable paid offers
 cost_ceiling = { kind = "absolute", usd_per_1m_blended = 0.50 }
 
-[[tiers]]
+[[categories]]
 id = "almost-frontier"
 name = "Almost-frontier"
+intended_use = "Near-frontier capability at a fraction of the frontier cost"
 funding = ["free", "subscription", "payg"]
 selection = "best_score_under_ceiling"
 min_speed = 40
+max_results = 10
 score_delta = 5
 cost_ceiling = { kind = "fraction_of_frontier", ratio = 0.10 }
 
