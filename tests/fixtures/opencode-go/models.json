@@ -1,0 +1,101 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "go-model",
+      "object": "model",
+      "name": "Go Model",
+      "canonical_id": "acme/go-model",
+      "family": "acme",
+      "open_weights": false,
+      "release_date": "2026-01-15",
+      "modalities": { "input": ["text"], "output": ["text"] },
+      "capabilities": {
+        "tools": { "supported": true },
+        "reasoning": { "supported": true },
+        "structured_output": true
+      },
+      "limit": { "context": 200000, "output": 32000 },
+      "cost": {
+        "text": {
+          "input": { "price": 0.15, "cache": { "read": 0.003 } },
+          "output": { "price": 0.6 }
+        }
+      },
+      "go": {
+        "monthly_usage": { "go": 100, "go-plus": 200 },
+        "training": false,
+        "zdr": true,
+        "limited_regions": false
+      }
+    },
+    {
+      "id": "go-free",
+      "object": "model",
+      "name": "Go Free",
+      "canonical_id": "acme/go-free",
+      "family": "acme",
+      "release_date": "2026-01-20",
+      "modalities": { "input": ["text"], "output": ["text"] },
+      "capabilities": { "tools": { "supported": true } },
+      "limit": { "context": 64000, "output": 8000 },
+      "cost": {
+        "text": {
+          "input": { "price": 0, "cache": { "read": 0 } },
+          "output": { "price": 0 }
+        }
+      },
+      "go": {
+        "monthly_usage": { "go": 100 },
+        "training": false,
+        "zdr": true,
+        "limited_regions": true
+      }
+    },
+    {
+      "id": "tier-model",
+      "object": "model",
+      "name": "Tier Model",
+      "canonical_id": "acme/tier-model",
+      "family": "acme",
+      "release_date": "2026-02-01",
+      "modalities": { "input": ["text"], "output": ["text"] },
+      "capabilities": { "tools": { "supported": true } },
+      "limit": { "context": 400000, "output": 64000 },
+      "cost": {
+        "text": {
+          "input": {
+            "price": 0.1,
+            "cache": { "read": 0.01, "write": { "5m": 0.2, "1h": 0.3 } },
+            "overrides": [
+              {
+                "when": { "context": { "gt": 100000 } },
+                "price": 0.2,
+                "cache": { "read": 0.02, "write": { "5m": 0.4 } }
+              }
+            ]
+          },
+          "output": {
+            "price": 0.4,
+            "overrides": [{ "when": { "context": { "gt": 100000 } }, "price": 0.8 }]
+          }
+        },
+        "multipliers": [
+          {
+            "when": {
+              "utc_days": { "in": ["mon", "tue"] },
+              "utc_hours": { "gte": "01:00", "lt": "04:00" }
+            },
+            "factor": 2
+          }
+        ]
+      },
+      "go": {
+        "monthly_usage": { "go": 50, "go-plus": 75 },
+        "training": false,
+        "zdr": true,
+        "limited_regions": false
+      }
+    }
+  ]
+}

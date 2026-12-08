@@ -1,0 +1,232 @@
+# cleverfit report
+
+Generated 2026-01-02T00:00:00Z · cleverfit 0.1.0 · catalog schema 1 · profile `agentic-coding` (example)
+
+> cleverfit is advisory. It does not route requests or change agent configuration. Prices are point-in-time estimates, not a bill.
+
+## Source status
+
+| Source | Status | Last success | Models | Offers | Scores | Snapshot |
+|---|---|---|---:|---:|---:|---|
+| modelsdev | ok | 2026-01-02T00:00:00Z | 5 | 5 | 0 | — |
+| openrouter | ok | 2026-01-02T00:00:00Z | 3 | 3 | 0 | — |
+| opencode-go | ok | 2026-01-02T00:00:00Z | 3 | 3 | 0 | — |
+| artificial-analysis | ok | 2026-01-02T00:00:00Z | 0 | 0 | 5 | — |
+| manual | ok | 2026-01-02T00:00:00Z | 0 | 0 | 0 | — |
+
+## Run assumptions
+
+- Workload mix: 10.0% input, 2.0% output, 87.0% cache read, 1.0% cache write.
+- Context p95 assumption: 120,000 tokens.
+- Monthly example volume: 10,000,000 input, 2,000,000 output, 87,000,000 cache read, 1,000,000 cache write tokens.
+- The monthly volume is a documented example, not a claim about any person's usage. Run `cleverfit usage import --opencode` and `cleverfit report --profile <id>` to use local aggregates.
+- Generic example volume, not a claim about any person's usage.
+- Run `cleverfit usage import --opencode` to derive a local profile.
+
+- Score name: `artificial_analysis_intelligence_index`; frontier scope: `fundable`; frontier price basis: `list`.
+- Output is deterministic for the same catalog and configuration apart from timestamps and paths.
+
+## Free — Best no-cost option for low-stakes work
+
+Funding order: `free` · Selection: `best_score` · Qualifying: 1 · Selected class: **free**
+
+Thresholds: score floor none (none); speed floor 0; context minimum none; rate limit none; price ceiling none; max results 10.
+
+| # | Model | Score | Speed | Effective $/1M | Funding | Allowance | Constraints |
+|---:|---|---:|---:|---:|---|---:|---|
+| 1 | **Free Model**<br><code>acme/free-model</code> | 20.00 | 50.0 | $0.0000 | free:free | — | — |
+
+**Recommended pick:** Free Model — $0.0000/1M effective blended.
+
+Evidence:
+- Score 20.00 (artificial_analysis_intelligence_index) from artificial-analysis, fetched 2026-01-02.
+- Speed 50.0 output tokens/s.
+- List blended $0.0000/1M; effective blended $0.0000/1M via free funding "free".
+- Estimated cacheWrite price: cache writes costed at the input price; actual may be higher.
+- Offer source modelsdev, fetched 2026-01-02.
+
+## Workhorse — Everyday work; good capability, speed, and low cost
+
+Funding order: `free` → `subscription` → `payg` · Selection: `best_score_under_ceiling` · Qualifying: 1 · Selected class: **subscription**
+
+Thresholds: score floor 40.00 (median_fundable_paid); speed floor 40; context minimum none; rate limit none; price ceiling $0.5000/1M; max results 10.
+
+| # | Model | Score | Speed | Effective $/1M | Funding | Allowance | Constraints |
+|---:|---|---:|---:|---:|---|---:|---|
+| 1 | **Go Model**<br><code>acme/go-model</code> | 45.00 | 80.0 | $0.0031 | subscription:go | 3.1% (exclusive) | no training on request data; zero data retention |
+
+**Recommended pick:** Go Model — $0.0031/1M effective blended.
+
+Evidence:
+- Score 45.00 (artificial_analysis_intelligence_index) from artificial-analysis, fetched 2026-01-02.
+- Speed 80.0 output tokens/s.
+- List blended $0.0311/1M; effective blended $0.0031/1M via subscription funding "go".
+- Plan outlay $10.00/month; allocated rate uses allowance $100.00/month on plan "go".
+- Exclusive-use allowance consumption 3.1% if this were the only paid model; allowance is shared across models.
+- Estimated cacheWrite price: cache writes costed at the input price; actual may be higher.
+- Offer source opencode-go, fetched 2026-01-02.
+
+Alternatives from other funding classes:
+- **payg**: Go Model — score 45.00, $0.0584/1M effective blended.
+
+> Subscription accounting: plan outlay $10.00/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and alternatives are not summed into a portfolio.
+
+5 offer(s) were excluded from this category; see coverage for the recorded reasons (showing up to 25).
+
+## Almost-frontier — Near-frontier capability at a fraction of the frontier cost
+
+Funding order: `free` → `subscription` → `payg` · Selection: `best_score_under_ceiling` · Qualifying: 1 · Selected class: **subscription**
+
+Thresholds: score floor 31.50 (frontier_delta); speed floor 30; context minimum none; rate limit none; price ceiling $0.0037/1M; max results 10.
+
+| # | Model | Score | Speed | Effective $/1M | Funding | Allowance | Constraints |
+|---:|---|---:|---:|---:|---|---:|---|
+| 1 | **Go Model**<br><code>acme/go-model</code> | 45.00 | 80.0 | $0.0031 | subscription:go | 3.1% (exclusive) | no training on request data; zero data retention |
+
+**Recommended pick:** Go Model — $0.0031/1M effective blended.
+
+Evidence:
+- Score 45.00 (artificial_analysis_intelligence_index) from artificial-analysis, fetched 2026-01-02.
+- Speed 80.0 output tokens/s.
+- List blended $0.0311/1M; effective blended $0.0031/1M via subscription funding "go".
+- Plan outlay $10.00/month; allocated rate uses allowance $100.00/month on plan "go".
+- Exclusive-use allowance consumption 3.1% if this were the only paid model; allowance is shared across models.
+- Estimated cacheWrite price: cache writes costed at the input price; actual may be higher.
+- Offer source opencode-go, fetched 2026-01-02.
+
+> Subscription accounting: plan outlay $10.00/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and alternatives are not summed into a portfolio.
+
+6 offer(s) were excluded from this category; see coverage for the recorded reasons (showing up to 25).
+
+## Frontier and calibration
+
+| Frontier | Score | Speed | Scope | List blend | Effective blend | Basis | Funding | Fetched |
+|---|---:|---:|---|---:|---:|---|---|---|
+| Go Model<br><code>acme/go-model</code> | 45.00 | 80.0 | fundable | $0.0311 | $0.0031 | list | go | 2026-01-02T00:00:00Z |
+
+- Scope: fundable models only.
+- Price basis: published list price.
+
+| Category | Score floor | Score rule | Speed floor | Context min | Price ceiling | Max results |
+|---|---:|---|---:|---:|---:|---:|
+| Free | none | none | 0 | none | none | 10 |
+| Workhorse | 40.00 | median_fundable_paid | 40 | none | $0.5000 | 10 |
+| Almost-frontier | 31.50 | frontier_delta | 30 | none | $0.0037 | 10 |
+
+Calibration:
+
+| Example | Expected | Current placement | Score | Effective $/1M |
+|---|---|---|---:|---:|
+| Best free model | free | free (#1) | 20.00 | $0.0000 |
+| acme/go-model | workhorse | workhorse (#1) | 45.00 | $0.0031 |
+| acme/go-model | almost-frontier | almost-frontier (#1) | 45.00 | $0.0031 |
+
+Relative ceilings use the frontier's published list-price blend, not its subscription-effective blend; a subsidy does not make the capability-cost target artificially low.
+
+## Change diff
+
+No diff: diff disabled with --no-diff.
+
+## Coverage
+
+| Area | Count |
+|---|---:|
+| Unmatched models | 0 |
+| Unscored fundable models | 2 |
+| Stale/skipped sources | 0 |
+| Failed sources | 0 |
+| Missing cache prices | 8 |
+| Excluded offers | 11 |
+| Reference-only offers | 4 |
+| Unmatched benchmark rows | 0 |
+
+- Coverage is scoped to 7 models and 11 offers; 7 offers are fundable and 4 are reference-only.
+- Reference-only offers never enter category ranking; they remain in the catalog for context and future funding configuration.
+- agentic index was null for all 4 models across 2 page(s) on 2026-01-02; recorded as missing, not zero
+- coding index was null for all 4 models across 2 page(s) on 2026-01-02; recorded as missing, not zero
+- 2 fundable model(s) have no artificial_analysis_intelligence_index score; they are excluded from scored categories and sort after scored models in categories without a score criterion.
+- Fundable providers: opencode, opencode-go, openrouter (3).
+
+### Unscored fundable models
+
+| Model | Model id | Has fundable offer |
+|---|---|---|
+| Go Free | acme/go-free | yes |
+| Tier Model | acme/tier-model | yes |
+
+### Missing cache prices (estimated)
+
+| Model | Provider | Token class | Fallback |
+|---|---|---|---|
+| Go Free<br><code>acme/go-free</code> | opencode-go | cacheWrite | input |
+| Go Model<br><code>acme/go-model</code> | opencode-go | cacheWrite | input |
+| Free Model<br><code>acme/free-model</code> | opencode | cacheWrite | input |
+| Free Model<br><code>acme/free-model</code> | openrouter | cacheRead | 10.00% of input |
+| Free Model<br><code>acme/free-model</code> | openrouter | cacheWrite | input |
+| Go Model<br><code>acme/go-model</code> | openrouter | cacheWrite | input |
+| Acme: OpenRouter Only<br><code>acme/or-only</code> | openrouter | cacheRead | 10.00% of input |
+| Acme: OpenRouter Only<br><code>acme/or-only</code> | openrouter | cacheWrite | input |
+
+### Excluded offers
+
+| Model | Offer | Funding class | Reason |
+|---|---|---|---|
+| Free Model<br><code>acme/free-model</code> | opencode/opencode/free-model/free | free | score 20.00 is below the category floor 31.50 |
+| Free Model<br><code>acme/free-model</code> | opencode/opencode/free-model/free | free | score 20.00 is below the category floor 40.00 |
+| Free Model<br><code>acme/free-model</code> | openrouter/acme/free-model:free/free | free | score 20.00 is below the category floor 31.50 |
+| Free Model<br><code>acme/free-model</code> | openrouter/acme/free-model:free/free | free | score 20.00 is below the category floor 40.00 |
+| Go Free<br><code>acme/go-free</code> | opencode-go/go-free/go | subscription | no artificial_analysis_intelligence_index score; category floor is 31.50 |
+| Go Free<br><code>acme/go-free</code> | opencode-go/go-free/go | subscription | no artificial_analysis_intelligence_index score; category floor is 40.00 |
+| Go Model<br><code>acme/go-model</code> | openrouter/acme/go-model/openrouter | payg | effective blended $0.0584/1M is above the ceiling $0.0037/1M |
+| Acme: OpenRouter Only<br><code>acme/or-only</code> | openrouter/acme/or-only/openrouter | payg | effective blended $0.0877/1M is above the ceiling $0.0037/1M |
+| Acme: OpenRouter Only<br><code>acme/or-only</code> | openrouter/acme/or-only/openrouter | payg | score 35.00 is below the category floor 40.00 |
+| Tier Model<br><code>acme/tier-model</code> | opencode-go/tier-model/go | subscription | no artificial_analysis_intelligence_index score; category floor is 31.50 |
+| Tier Model<br><code>acme/tier-model</code> | opencode-go/tier-model/go | subscription | no artificial_analysis_intelligence_index score; category floor is 40.00 |
+
+### Reference-only offers
+
+| Provider | Offer | Reason |
+|---|---|---|
+| opencode-go | opencode-go/opencode-go/go-model/reference | dedicated adapter "opencode-go" is authoritative for provider "opencode-go" |
+| opencode | opencode/opencode/paid-model/reference | offer is not eligible for its configured funding path |
+| openrouter | openrouter/openrouter/acme/go-model/reference | dedicated adapter "openrouter" is authoritative for provider "openrouter" |
+| other | other/other/unfunded/reference | no configured funding source covers provider "other" |
+
+## Methodology
+
+cleverfit is an advisory analysis tool. It does not route requests, choose a model per request, call a model provider, or change any agent configuration.
+
+Pricing:
+
+- All prices are USD per 1M tokens. The blended price is computed from the configured workload shares (10.0% input, 2.0% output, 87.0% cache read, 1.0% cache write); no provider-published blend is assumed.
+- Funding order: free → subscription → payg. Priority applies only after a candidate meets the category's capability and eligibility criteria.
+- Pay-as-you-go: effective = list × (1 + fee / 100). Subscription: allocated rate = list × plan price / per-model monthly allowance; the plan outlay is shown separately and is not an incremental bill.
+- Allowance consumption is labeled exclusive use: the share of a shared monthly allowance this model would consume if it were the only paid model. Alternative category picks are never summed into a portfolio.
+- Missing cache-read prices use the configured "fraction" policy (10.00% of input); missing cache-write prices use "input". Estimated prices are flagged with the direction of the estimate.
+- Context tiers are selected from the profile's context p95. Time-of-day multipliers default to the base price unless the profile carries a peak share; the peak factor is shown when one exists.
+- Relative ceilings use the frontier's published list-price blend by default. A subscription-included offer is still favored in funding-class selection.
+
+Ranking:
+
+- Within a category, funding classes are tried in the configured order; the first eligible class supplies the ranked list and other classes supply alternatives.
+- Tie-breaks are deterministic: unscored models after scored models, score descending, effective blended price ascending, speed descending, model id ascending.
+- The same snapshots and configuration produce the same recommendations and ordering; only timestamps and output paths change.
+
+Data:
+
+- Catalog generated 2026-01-02T00:00:00Z with schema version 1. Source dates are shown above; stale sources fall back to their last successful snapshot.
+- The Artificial Analysis free tier exposes the headline Intelligence Index and specialist indices where available. Its coding and agentic indices are null on the free tier; missing scores are recorded as unknown, never zero. The headline index is the default capability score.
+- Report generation is offline over stored catalog data and makes no network requests.
+
+Privacy:
+
+- Reports and JSON contain public catalog data and aggregate usage assumptions only. They contain no prompts, responses, messages, tool output, API keys, personal identifiers, or raw local usage rows.
+- Secrets are read from environment variables named in configuration and an optional local XDG `.env`; they are never written to snapshots, reports, logs, or the repository.
+
+## Attribution and licenses
+
+- **Artificial Analysis** (https://artificialanalysis.ai) free Data API provides benchmark scores and performance data. Attribution to Artificial Analysis is required; this report uses that data. cleverfit is not affiliated with or endorsed by Artificial Analysis.
+- **models.dev** (https://models.dev) is MIT licensed and provides provider, model, and price metadata.
+- **OpenRouter** (https://openrouter.ai) public models API provides live prices and free-model availability; use is subject to OpenRouter's terms.
+- **OpenCode** (https://opencode.ai) public model catalog and Go plan data provide list prices and plan allowances; use is subject to OpenCode's terms.
+- Raw data remains subject to each source's terms. cleverfit stores point-in-time snapshots locally and does not redistribute proprietary data beyond what the source permits.

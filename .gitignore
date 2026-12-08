@@ -1,9 +1,19 @@
+# Dependencies and build output
 node_modules/
 dist/
+*.tsbuildinfo
+
+# Local runtime data
 .cache/
 .local/
-.cleverfit/
-.env
+data/
 reports/
-*.log
+.env
+.env.*
+!.env.example
+profiles/
+
+# Tooling
+coverage/
+.lavish/
 .DS_Store

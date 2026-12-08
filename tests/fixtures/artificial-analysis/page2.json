@@ -1,0 +1,57 @@
+{
+  "tier": "free",
+  "intelligence_index_version": 5,
+  "pagination": { "page": 2, "page_size": 2, "total_pages": 2, "has_more": false },
+  "data": [
+    {
+      "id": "aa-free-model",
+      "name": "Free Model",
+      "slug": "free-model",
+      "release_date": "2026-01-01",
+      "model_creator": { "id": "acme", "name": "Acme", "color": "#000000" },
+      "evaluations": {
+        "artificial_analysis_intelligence_index": 20,
+        "artificial_analysis_coding_index": null,
+        "artificial_analysis_agentic_index": null,
+        "artificial_analysis_finance_and_accounting_index": null,
+        "artificial_analysis_strategy_and_ops_index": null,
+        "artificial_analysis_legal_index": null,
+        "artificial_analysis_healthcare_and_medical_index": null,
+        "artificial_analysis_engineering_index": null,
+        "artificial_analysis_economics_index": null
+      },
+      "pricing": {
+        "price_1m_input_tokens": 0,
+        "price_1m_output_tokens": 0,
+        "price_1m_cache_hit_tokens": null,
+        "price_1m_cache_write_tokens": null
+      },
+      "performance": { "median_output_tokens_per_second": 50 }
+    },
+    {
+      "id": "aa-or-only",
+      "name": "Acme: OpenRouter Only",
+      "slug": "or-only",
+      "release_date": "2026-01-01",
+      "model_creator": { "id": "acme", "name": "Acme", "color": "#000000" },
+      "evaluations": {
+        "artificial_analysis_intelligence_index": 35,
+        "artificial_analysis_coding_index": null,
+        "artificial_analysis_agentic_index": null,
+        "artificial_analysis_finance_and_accounting_index": null,
+        "artificial_analysis_strategy_and_ops_index": null,
+        "artificial_analysis_legal_index": null,
+        "artificial_analysis_healthcare_and_medical_index": null,
+        "artificial_analysis_engineering_index": null,
+        "artificial_analysis_economics_index": null
+      },
+      "pricing": {
+        "price_1m_input_tokens": 0.3,
+        "price_1m_output_tokens": 1.2,
+        "price_1m_cache_hit_tokens": null,
+        "price_1m_cache_write_tokens": null
+      },
+      "performance": { "median_output_tokens_per_second": 45 }
+    }
+  ]
+}

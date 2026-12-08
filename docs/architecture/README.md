@@ -116,8 +116,11 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 - Fixture tests for every source adapter using small checked-in JSON files.
 - A golden report test over a fixed catalog.
 - CLI integration tests with `refresh --offline` and `report` against fixtures.
+- Privacy checks that reports, profiles, and JSON contain no prompts, messages, or keys.
 - Optional live contract tests behind `CLEVERFIT_LIVE=1`; never required in CI.
 - CI runs typecheck, lint, unit tests, integration tests, and a production build with no network.
+
+The live verification on 2026-12-08 exercised all four Artificial Analysis pages (781 models). The free tier returned null coding and agentic indices for every model; the report records that as missing coverage. The same run calibrated the default almost-frontier thresholds against the documented examples.
 
 ## Reading guide
 

@@ -42,7 +42,7 @@ allowanceConsumption = monthlyListUsage(profile) / monthlyAllowance
 - `monthlyListUsage` is the list-price cost of one month of the selected workload profile for that model, including cache classes.
 - A consumption value above 1.0 means the subscription alone cannot carry that model at that volume. The report flags it.
 - If the allowance is missing or zero, the subscription price is **unavailable**, not zero.
-- Allowances are read for the selected plan from the source or manual config. One plan's allowance is never derived from another by a uniform multiplier.
+- Allowances are read for the selected plan from the source or manual config. One plan's allowance is never derived from another by a uniform multiplier. OpenCode Go publishes a different per-model allowance on each plan. On 2026-12-08 the live `go` plan values ranged from $10 to $200 per model; `go-plus` ranged from $40 to $400 and `go-teams` from $15 to $205, both with different per-model shapes. Three models had no published allowance. cleverfit reads the selected plan's value for each model and emits one offer per configured subscription plan; a missing allowance makes that offer's effective price unavailable.
 - `allowanceConsumption` is **exclusive use**: the share of the monthly allowance the model would consume if it were the only paid model used that month. The report labels it that way.
 - A shared allowance is not summed across alternative recommendations. The workhorse and almost-frontier picks are alternatives, not a simultaneous portfolio. A portfolio view needs an explicit usage plan and is out of scope for v1.
 

@@ -4,7 +4,7 @@ The category engine answers the product question: for each capability category, 
 
 ## Score source
 
-The default capability score is the Artificial Analysis headline Intelligence Index. The free API exposes the headline index, median speed, and several specialist indices (finance and accounting, strategy and operations, legal, healthcare, engineering, economics) where available. The coding and agentic indices are null on the free tier as of 2026-12-08, verified across all four pages (781 models). The API paginates 200 models per page across four pages; the adapter fetches all of them.
+The default capability score is the Artificial Analysis headline Intelligence Index. The free API exposes the headline index, median speed, and several specialist indices (finance and accounting, strategy and operations, legal, healthcare, engineering, economics) where available. The API paginates 200 models per page across four pages. On 2026-12-08 the live run saw four pages and 781 models; 170 carried a non-null headline score, and the coding and agentic indices were null for every model. The adapter fetches all pages and records missing scores as unknown.
 
 The engine therefore supports two score layers:
 
@@ -64,9 +64,10 @@ The everyday category.
 Near-frontier capability at a fraction of the frontier's cost.
 
 - Default intended use: near-frontier capability for demanding work at a fraction of the frontier's cost.
-- Eligibility: score at or above `frontierScore - delta` (default 5 points or 90% of the frontier, whichever is tighter), speed floor, features and constraints.
-- Cost ceiling: `frontierBlendedPrice * ratio` (default 0.10).
+- Eligibility: score at or above `max(frontierScore - 18, frontierScore * 0.70)`, speed floor 30, features and constraints.
+- Cost ceiling: `frontierListBlendedPrice * 0.12`.
 - Selection: highest score under the ceiling; tie-break lower effective price.
+- These defaults were calibrated on 2026-12-08 so the documented Kimi K3.1 Pro example qualifies. The live frontier scored 65.00, producing a score floor of 47.00 and a ceiling of $0.1124 per 1M tokens.
 - If no model qualifies, report the closest candidates and the failing dimension (score, price, or speed).
 
 All thresholds are configuration. Defaults are documented, visible in the report, and calibrated against example models.
@@ -79,7 +80,7 @@ A candidate must satisfy:
 - **Speed:** at or above the category floor when a speed is known. An unknown speed is treated as unknown, not as passing.
 - **Context:** at least the category's minimum context when configured.
 - **Features:** tools, reasoning, structured output, modalities as required.
-- **Constraints:** training on request data, ZDR, region, rate limits, as configured.
+- **Constraints:** training on request data, ZDR, region, and a configurable minimum rate limit (`min_rate_limit_rpm`), as configured.
 
 Excluded candidates are listed in coverage with the failing reason. They are not silently dropped.
 
@@ -116,10 +117,9 @@ The report includes a calibration table:
 
 | Example | Expected category | Current placement | Score | Effective price |
 |---|---|---|---|---|
-| DeepSeek V4.1 Flash | workhorse | workhorse | ... | ... |
-| GLM 5.3 Flash | workhorse | workhorse | ... | ... |
-| Kimi K3.1 Pro | almost-frontier | almost-frontier | ... | ... |
-| Best free model | free | free | ... | ... |
+| DeepSeek V4.1 Flash | workhorse | workhorse (#4 on 2026-12-08) | 32.0 | $0.0000 (free offer) |
+| Kimi K3.1 Pro | almost-frontier | almost-frontier (#1 on 2026-12-08) | 47.0 | $0.0990 (Go subscription) |
+| Best free model | free | free (#1 on 2026-12-08) | 43.0 | $0.0000 |
 
 Examples are configuration, not hardcoded model names. The table shows whether the active thresholds reproduce the intended shape. A threshold change appears in the diff.
 

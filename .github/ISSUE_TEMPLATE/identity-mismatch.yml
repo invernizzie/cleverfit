@@ -1,0 +1,47 @@
+name: Identity mismatch
+description: Report a model that matched the wrong canonical id or stayed unresolved
+title: "identity: "
+labels: ["identity"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form when a model merges with the wrong record or appears in coverage with no canonical match.
+        Add an alias in configuration if you only need a local fix.
+  - type: input
+    id: source
+    attributes:
+      label: Source and native id
+      placeholder: openrouter/acme/model-v2
+    validations:
+      required: true
+  - type: input
+    id: canonical
+    attributes:
+      label: Expected canonical id
+      placeholder: acme/model-v2
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened
+      description: Show the coverage row or the merged catalog entry. Do not include keys or personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Relevant aliases or funding config
+      description: Redact plan prices if they are personal.
+      render: yaml
+  - type: input
+    id: version
+    attributes:
+      label: cleverfit version
+      placeholder: 0.1.0
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: This report contains no API keys, prompts, messages, or personal usage data.
+          required: true

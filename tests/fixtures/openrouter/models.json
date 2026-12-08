@@ -1,0 +1,53 @@
+{
+  "data": [
+    {
+      "id": "acme/go-model",
+      "canonical_slug": "acme/go-model-20260101",
+      "name": "Acme: Go Model",
+      "created": 1767225600,
+      "context_length": 200000,
+      "pricing": {
+        "prompt": "0.0000002",
+        "completion": "0.0000008",
+        "input_cache_read": "0.00000002"
+      },
+      "top_provider": { "context_length": 200000, "max_completion_tokens": 32000 },
+      "architecture": {
+        "modality": "text->text",
+        "input_modalities": ["text"],
+        "output_modalities": ["text"]
+      },
+      "supported_parameters": ["tools", "structured_outputs", "reasoning"]
+    },
+    {
+      "id": "acme/free-model:free",
+      "canonical_slug": "acme/free-model-20260101",
+      "name": "Acme: Free Model (free)",
+      "created": 1767225600,
+      "context_length": 200000,
+      "pricing": { "prompt": "0", "completion": "0" },
+      "top_provider": { "context_length": 200000, "max_completion_tokens": 32000 },
+      "architecture": {
+        "modality": "text->text",
+        "input_modalities": ["text"],
+        "output_modalities": ["text"]
+      },
+      "supported_parameters": ["tools"]
+    },
+    {
+      "id": "acme/or-only",
+      "canonical_slug": "acme/or-only-20260101",
+      "name": "Acme: OpenRouter Only",
+      "created": 1767225600,
+      "context_length": 64000,
+      "pricing": { "prompt": "0.0000003", "completion": "0.0000012" },
+      "top_provider": { "context_length": 64000, "max_completion_tokens": 16000 },
+      "architecture": {
+        "modality": "text->text",
+        "input_modalities": ["text"],
+        "output_modalities": ["text"]
+      },
+      "supported_parameters": ["tools"]
+    }
+  ]
+}

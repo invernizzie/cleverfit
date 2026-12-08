@@ -33,7 +33,7 @@ Snapshots are written under the data directory as `snapshots/<source-id>/<timest
 }
 ```
 
-`status` is `ok`, `stale`, or `failed`. A stale source keeps its last successful snapshot; a failed source with no snapshot contributes nothing and appears in coverage.
+`status` is `ok`, `stale`, `failed`, or `skipped`. A skipped source (for example, a missing API key) keeps its last successful snapshot and reports the reason. A stale source keeps its last successful snapshot; a failed source with no snapshot contributes nothing and appears in coverage.
 
 ## Model
 
@@ -176,7 +176,8 @@ The category list is configuration. The engine evaluates the configured list; id
     "minContext": 100000,
     "features": ["tools"],
     "excludeTraining": true,
-    "requireZdr": false
+    "requireZdr": false,
+    "minRateLimitRpm": null
   },
   "costCeiling": { "kind": "absolute", "usdPer1mBlended": 0.5 },
   "selection": "best_score_under_ceiling",
@@ -214,16 +215,16 @@ Rules are declarative. The engine does not contain category-specific branches; i
 Resolution is deliberately conservative:
 
 1. Exact configured alias.
-2. Exact canonical identifier from any source.
+2. Exact canonical identifier from any source. Ids are compared case-insensitively for grouping; the preferred display id is preserved.
 3. Exact source-native identifier for the same source.
 
-Anything else is unresolved. Normalized names produce candidates for the coverage report but never an automatic merge. An unresolved pair can be fixed by adding an alias in config or by correcting the adapter's canonical-id mapping.
+Anything else is unresolved. Normalized names produce candidates for the coverage report but never an automatic merge. Each unresolved entry records whether a fundable funding path exists and the closest candidate ids. An unresolved pair can be fixed by adding an alias in config or by correcting the adapter's canonical-id mapping.
 
 For a provider with a dedicated adapter, that adapter is authoritative for offers; a general catalog contributes metadata and identifiers only. This prevents a models.dev record and a dedicated Go or OpenRouter record from becoming two fundable offers for the same model.
 
 ## Catalog versioning
 
-`catalog.json` carries `schemaVersion`. A schema change that removes or renames fields increments the major version. Additive fields do not. Reports and recommendations carry the schema version they were produced from.
+`catalog.json` carries `schemaVersion`. A schema change that removes or renames fields increments the major version. Additive fields do not. Reports and recommendations carry the schema version they were produced from. The catalog also records unmatched benchmark rows, source warnings, and coverage counts.
 
 ## Invariants
 
