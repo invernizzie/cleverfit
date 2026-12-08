@@ -13,7 +13,7 @@ It is not a gateway, proxy, or router. It does not sit in the request path, choo
 - Fetches models.dev, OpenRouter, OpenCode Go, and Artificial Analysis data into reproducible snapshots.
 - Prices free, subscription, and pay-as-you-go funding, including cache reads and monthly allowances.
 - Assigns benchmark-driven categories from a configurable category list; the defaults are free, workhorse, and almost-frontier.
-- Keeps the complete user-editable configuration in plain TOML with stable keys, so an agent can read and edit it directly.
+- Keeps the complete user-editable configuration in plain YAML with stable keys, so an agent can read and edit it directly.
 - Emits Markdown, versioned JSON, and a change diff with coverage and attribution.
 
 ## Funding order

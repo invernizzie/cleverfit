@@ -15,7 +15,7 @@ It is not a gateway, proxy, or router. It makes no request-path decisions and ch
 3. **Honest about missing data.** A missing benchmark, cache price, or source never becomes zero or a silent guess. It becomes an explicit coverage entry.
 4. **Safe by default.** No secrets in the repository, no personal usage data in outputs, no telemetry, and network access only to configured sources.
 5. **Extensible at the edges.** New sources, subscriptions, and benchmark inputs are adapters or config. The pricing, category, and reporting cores stay stable.
-6. **Agent-editable.** The complete user-editable configuration is plain TOML with stable keys. An agent can read and change it directly; there is no hidden settings store.
+6. **Agent-editable.** The complete user-editable configuration is plain YAML with stable keys. An agent can read and change it directly; there is no hidden settings store.
 7. **Small.** One CLI, a library, a handful of adapters, fixture-based tests. No service, database, or daemon.
 
 ## System context
@@ -23,7 +23,7 @@ It is not a gateway, proxy, or router. It makes no request-path decisions and ch
 ```text
                  public sources                          local inputs
   +--------------------------------------+      +---------------------------+
-  | models.dev                           |      | config.toml               |
+  | models.dev                           |      | config.yaml               |
   | OpenRouter models API                |      | .env (secrets, optional)  |
   | OpenCode Go models API               |      | OpenCode usage DB         |
   | Artificial Analysis free API         |      | (optional, read-only)     |
@@ -39,7 +39,7 @@ It is not a gateway, proxy, or router. It makes no request-path decisions and ch
               +------------------------+-------------------------+
                                        |
                                        v
-                    report.md   recommendations.json   diff.md
+        report.md (with diff)   recommendations.json   diff.md (optional)
 ```
 
 ## Components
@@ -58,11 +58,11 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 
 ## Data flow
 
-1. **Refresh.** Each enabled source is fetched with a timeout and bounded retries. The raw payload, URL, fetch time, and content hash are written to an immutable snapshot. A failed source keeps its last successful snapshot and is marked stale.
+1. **Refresh.** Each enabled source is fetched with a timeout and bounded retries. The raw payload, URL, fetch time, and content hash are written to an immutable snapshot. A failed source keeps its last successful snapshot and is marked stale. If the content is byte-identical to the previous successful fetch, the successful fetch is recorded against the existing snapshot and no duplicate is written.
 2. **Normalize.** Source adapters map their payloads to the shared model, offer, price, and score shapes. Identity resolution merges only exact canonical ids or configured aliases. Everything else is reported as unresolved.
 3. **Price.** For each offer, the pricing engine computes effective prices for every applicable funding source under the selected workload profile. Subscription offers also get an allowance-consumption estimate.
 4. **Rank.** The category engine filters by eligibility and constraints, computes the frontier, applies the category rules, and returns a sorted list per category with the pick first.
-5. **Report.** The report engine renders the human report, the versioned JSON, and the diff. Coverage and attribution are mandatory sections.
+5. **Report.** The report engine renders the human report with the diff section, the versioned JSON, and an optional standalone diff. Coverage and attribution are mandatory sections.
 
 ## Invariants
 
@@ -70,12 +70,13 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 - Every offer belongs to exactly one model and one funding source.
 - Every price and score keeps its source id and fetch date.
 - Only fundable offers are ranked. Reference-only offers stay in the catalog for context and coverage but never enter a category.
-- A model without a score is never ranked.
+- A model without a score is never ranked in a category that requires a score; a category without a score criterion lists it after scored models.
 - Cache prices are never treated as zero by default.
+- Cache-read fallback defaults to 10% of the input price; cache-write fallback defaults to the input price.
 - Funding priority never overrides a capability or eligibility failure.
 - Funding-class selection within a category is lexicographic: free, then subscription, then pay-as-you-go. A subscription-included offer is favored over paying again through PAYG for the same model.
 - Category definitions are configuration; the engine has no hardcoded category names or criteria.
-- Every user-editable setting is represented in the TOML configuration file.
+- Every user-editable setting is represented in the YAML configuration file.
 - Relative category ceilings use the frontier's published list-price blend, not its subscription-effective blend.
 - Subscription allowance consumption is exclusive-use; alternative recommendations are never summed into one portfolio figure.
 - A recommendation never causes a network call or a configuration write.
@@ -104,9 +105,9 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 
 ## Extension points
 
-- **Source adapter:** implement the adapter contract in `docs/architecture/interfaces.md`, register a `[[sources]]` block, and map the payload to normalized records. No pricing or category code changes.
-- **Funding source:** add a `[[funding.sources]]` block with a type and priority. Subscription allowances can come from an adapter field or a manual table.
-- **Benchmark input:** add a `[[benchmarks]]` block or a local file with model ids, scores, dimension, and date. The category engine consumes it without changes.
+- **Source adapter:** implement the adapter contract in `docs/architecture/interfaces.md`, add a `sources` entry, and map the payload to normalized records. No pricing or category code changes.
+- **Funding source:** add a `funding.sources` entry with a type and priority. Subscription allowances can come from an adapter field or a manual table.
+- **Benchmark input:** add a `benchmarks` entry or a local file with model ids, scores, dimension, and date. The category engine consumes it without changes.
 - **Workload profile:** add a `[workloads.<id>]` block or import local usage.
 
 ## Testing

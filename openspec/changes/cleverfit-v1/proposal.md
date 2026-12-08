@@ -11,7 +11,7 @@ Keeping a personal agent fleet on cost-effective models is a recurring research 
 - Add benchmark-driven capability categories with a configurable category list: name, capability criteria, and economics criteria. The default set is free, workhorse, and almost-frontier, derived from benchmark scores and price ceilings anchored to the frontier's published list price.
 - Apply funding-class-first selection within each category: free, then subscription, then pay-as-you-go, with alternatives shown from the other classes.
 - Add Markdown, JSON, and diff outputs with coverage, provenance, and attribution.
-- Add an agent-editable plain-TOML configuration surface with XDG-aware defaults and environment-only secrets. The complete user-editable setting surface lives in the file; there is no hidden settings store.
+- Add an agent-editable plain-YAML configuration surface with XDG-aware defaults and environment-only secrets. The complete user-editable setting surface lives in the file; there is no hidden settings store.
 - Add OpenSpec requirements and durable architecture documentation.
 - Explicitly exclude any gateway, proxy, per-request routing, or automatic task-to-model assignment.
 

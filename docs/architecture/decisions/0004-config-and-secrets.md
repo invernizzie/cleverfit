@@ -9,8 +9,8 @@ The project is public. A user's subscriptions, plan prices, allowances, API keys
 
 ## Decision
 
-- The repository contains `config.example.toml` with placeholders only.
-- Real configuration lives at `$XDG_CONFIG_HOME/cleverfit/config.toml`.
+- The repository contains `config.example.yaml` with placeholders only.
+- Real configuration lives at `$XDG_CONFIG_HOME/cleverfit/config.yaml`.
 - Secrets come from environment variables named in config; an optional `$XDG_CONFIG_HOME/cleverfit/.env` is a local convenience.
 - Snapshots, catalogs, reports, and imported usage profiles live under `$XDG_DATA_HOME/cleverfit` (or a configured data directory).
 - Logs redact secrets and authorization headers.

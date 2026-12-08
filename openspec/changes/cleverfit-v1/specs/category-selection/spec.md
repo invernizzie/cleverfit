@@ -6,12 +6,12 @@ Assign benchmark-driven capability categories and recommend models with evidence
 
 ### Requirement: Benchmark scores
 
-The system SHALL use the Artificial Analysis headline Intelligence Index as the default capability score. It SHALL accept optional benchmark inputs from configuration or files. Every score SHALL carry its source, dimension, and date. A missing score SHALL be unknown, not zero.
+The system SHALL use the Artificial Analysis headline Intelligence Index as the default capability score. It SHALL accept optional benchmark inputs from configuration or files. Every score SHALL carry its source, dimension, and date. A missing score SHALL be unknown, not zero. A category MAY omit the score criterion; when it does, models with no score remain eligible and sort after scored models.
 
 #### Scenario: Unscored model
 
 - **WHEN** a model has no benchmark score from any configured source
-- **THEN** it appears in coverage and is not ranked
+- **THEN** it appears in coverage; it is excluded from categories that require a score and included after scored models in categories that do not
 
 ### Requirement: Frontier anchor
 
@@ -90,7 +90,7 @@ Within a category, the system SHALL iterate the category's configured funding cl
 
 ### Requirement: Sorted category results
 
-Each category SHALL return a sorted list of qualifying models, up to a configurable limit, with the recommended pick first. Every entry SHALL show score, speed, effective price, funding source, allowance impact, and any constraints. Tie-breaking SHALL be deterministic and documented.
+Each category SHALL return a sorted list of qualifying models, up to a configurable limit, with the recommended pick first. Every entry SHALL show score, speed, effective price, funding source, allowance impact, and any constraints. When a category has no score criterion, unscored models SHALL sort after scored models. Tie-breaking SHALL be deterministic and documented.
 
 #### Scenario: More than one qualifying model
 

@@ -1,0 +1,147 @@
+# cleverfit example configuration.
+#
+# Copy this to $XDG_CONFIG_HOME/cleverfit/config.yaml and edit.
+# This file is the complete user-editable configuration. It is plain YAML with
+# stable keys, intended to be read and edited directly by an agent. There is no
+# hidden settings store.
+# Never commit a real configuration: subscription terms, plan prices, and keys
+# are user data.
+
+general:
+  currency: USD
+  data_dir: ""            # empty means $XDG_DATA_HOME/cleverfit
+  report_locale: en
+
+network:
+  timeout_ms: 20000
+  retries: 2
+  user_agent: "cleverfit/{version}"
+
+catalog:
+  frontier_scope: fundable          # or "all"
+  frontier_price_basis: list        # or "effective"
+
+pricing:
+  cache_read_unknown: fraction      # or "input" / "exclude" / "manual"
+  cache_read_fraction: 0.10         # 10% of input price; most common observed ratio
+  cache_write_unknown: input        # or "exclude" / "manual"
+
+sources:
+  - id: modelsdev
+    kind: modelsdev
+    url: https://models.dev/api.json
+    enabled: true
+  - id: openrouter
+    kind: openrouter
+    url: https://openrouter.ai/api/v1/models
+    enabled: true
+  - id: opencode-go
+    kind: opencode-go
+    url: https://opencode.ai/inference/go/v1/models
+    enabled: true
+  - id: artificial-analysis
+    kind: artificial-analysis
+    url: https://artificialanalysis.ai/api/v2/language/models/free
+    api_key_env: AA_API_KEY
+    enabled: true
+  - id: manual
+    kind: manual
+    enabled: true
+
+funding:
+  order: [free, subscription, payg]
+  sources:
+    - id: free
+      type: free
+      priority: 0
+      providers: [opencode, openrouter]   # free offers from these providers are fundable
+    - id: go
+      type: subscription
+      provider: opencode-go
+      authoritative_source: opencode-go
+      plan: go
+      plan_price_usd: 10
+      period: month
+      allowance_source: api
+      priority: 1
+    - id: openrouter
+      type: payg
+      provider: openrouter
+      authoritative_source: openrouter
+      fee_percent: 5.5
+      priority: 2
+
+# Workload shares are configuration. cleverfit computes the blended price from
+# these shares; a provider-published blended price is never assumed.
+workloads:
+  agentic-coding:
+    input: 0.10
+    output: 0.02
+    cache_read: 0.87
+    cache_write: 0.01
+    context_p95: 120000
+    monthly:
+      input_tokens: 10000000
+      output_tokens: 2000000
+      cache_read_tokens: 87000000
+      cache_write_tokens: 1000000
+  chat:
+    input: 0.65
+    output: 0.30
+    cache_read: 0.05
+    cache_write: 0.00
+    context_p95: 32000
+
+# Categories are a configurable list. They are independent, and their order here
+# is presentation order, not a ranking. The three below are the default examples;
+# rename them, change their capability and economics criteria, add, or remove
+# categories. Every numeric criterion is configurable per category. The engine
+# evaluates exactly what is defined here.
+categories:
+  - id: free
+    name: Free
+    intended_use: "Best no-cost option for low-stakes work"
+    funding: [free]
+    selection: best_score
+    # no min_score: score is not required; unscored free models are eligible
+    min_speed: 0
+    max_results: 10
+  - id: workhorse
+    name: Workhorse
+    intended_use: "Everyday work; good capability, speed, and low cost"
+    funding: [free, subscription, payg]
+    selection: best_score_under_ceiling
+    min_speed: 40
+    max_results: 10
+    # min_score omitted -> median of scored fundable paid offers
+    cost_ceiling:
+      kind: absolute
+      usd_per_1m_blended: 0.50
+  - id: almost-frontier
+    name: Almost-frontier
+    intended_use: "Near-frontier capability at a fraction of the frontier cost"
+    funding: [free, subscription, payg]
+    selection: best_score_under_ceiling
+    min_speed: 40
+    max_results: 10
+    score_delta: 5
+    cost_ceiling:
+      kind: fraction_of_frontier
+      ratio: 0.10
+
+calibration:
+  examples:
+    free: best-free
+    workhorse:
+      - deepseek/deepseek-v4.1-flash-1017
+    almost_frontier:
+      - moonshotai/kimi-k3.1-pro
+
+coverage:
+  price_change_threshold_percent: 2
+  snapshot_freshness_days: 14
+
+output:
+  dir: ""                # empty means $XDG_DATA_HOME/cleverfit/reports
+  write_json: true
+  write_diff: true         # optional standalone diff.md; the report always includes the diff section

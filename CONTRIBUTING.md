@@ -14,7 +14,7 @@ cleverfit is spec-first. Read `openspec/changes/cleverfit-v1/` for requirements 
 
 1. Implement `SourceAdapter` in `src/sources/<kind>.ts` once the interface lands.
 2. Add small fixtures and normalization tests.
-3. Register the kind and add a `[[sources]]` example.
+3. Register the kind and add a `sources` entry.
 4. Document the source terms and attribution.
 
 ## Adding a benchmark input

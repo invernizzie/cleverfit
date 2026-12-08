@@ -6,7 +6,7 @@ Fetch public model catalogs into immutable snapshots, normalize them into one ca
 
 ### Requirement: Snapshot refresh
 
-The system SHALL fetch each enabled source and write an immutable raw snapshot containing the source id, URL, fetch timestamp, content hash, and raw payload. The system SHALL update a catalog pointer to the latest successful snapshot for each source.
+The system SHALL fetch each enabled source and write an immutable raw snapshot containing the source id, URL, fetch timestamp, content hash, and raw payload. The system SHALL update a catalog pointer to the latest successful snapshot for each source. When the content is byte-identical to the previous successful fetch, the system SHALL record the successful fetch against the existing snapshot and SHALL NOT write a duplicate snapshot.
 
 #### Scenario: Successful refresh
 
@@ -16,7 +16,7 @@ The system SHALL fetch each enabled source and write an immutable raw snapshot c
 #### Scenario: Unchanged content
 
 - **WHEN** a source returns byte-identical content to its previous fetch
-- **THEN** the system records the new fetch and leaves the previous snapshot untouched
+- **THEN** the system records the new fetch, leaves the previous snapshot untouched, and writes no duplicate snapshot
 
 ### Requirement: Partial source failure
 

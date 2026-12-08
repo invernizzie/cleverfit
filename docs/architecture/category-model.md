@@ -41,6 +41,7 @@ Categories are a configuration list, not a fixed enum. They are independent; the
 Funding type `free`. The category answers "what is the best free model available?"
 
 - Default intended use: the best no-cost option for low-stakes or budget-sensitive work.
+- Score: no score criterion by default; unscored free models are eligible and sort after scored models.
 - Eligibility: $0 effective price, required features, constraints.
 - Selection: highest score; tie-break speed, context, then no-training-on-data.
 - If the best free model is below the workhorse score floor, the report says so.
@@ -74,7 +75,7 @@ All thresholds are configuration. Defaults are documented, visible in the report
 
 A candidate must satisfy:
 
-- **Score:** present and at or above the category floor.
+- **Score:** when the category sets a score floor, present and at or above it. A category may omit the score criterion; unscored models remain eligible and sort after scored models.
 - **Speed:** at or above the category floor when a speed is known. An unknown speed is treated as unknown, not as passing.
 - **Context:** at least the category's minimum context when configured.
 - **Features:** tools, reasoning, structured output, modalities as required.
@@ -103,6 +104,7 @@ For each category:
 
 Tie-breaking is explicit and stable:
 
+- Unscored models after scored models.
 - Score descending.
 - Effective blended price ascending.
 - Speed descending.

@@ -117,163 +117,170 @@ export interface SourceScore {
 
 ## Configuration
 
-Location: `$XDG_CONFIG_HOME/cleverfit/config.toml`, defaulting to `~/.config/cleverfit/config.toml`. Never in the repository.
+Location: `$XDG_CONFIG_HOME/cleverfit/config.yaml`, defaulting to `~/.config/cleverfit/config.yaml`. Never in the repository.
 
 Resolution order: CLI flags, environment, config file, defaults.
 
 ### Example
 
-```toml
-[general]
-currency = "USD"
-data_dir = ""            # empty means $XDG_DATA_HOME/cleverfit
-report_locale = "en"
+```yaml
+# cleverfit example configuration.
+#
+# Copy this to $XDG_CONFIG_HOME/cleverfit/config.yaml and edit.
+# This file is the complete user-editable configuration. It is plain YAML with
+# stable keys, intended to be read and edited directly by an agent. There is no
+# hidden settings store.
+# Never commit a real configuration: subscription terms, plan prices, and keys
+# are user data.
 
-[network]
-timeout_ms = 20000
-retries = 2
-user_agent = "cleverfit/{version}"
+general:
+  currency: USD
+  data_dir: ""            # empty means $XDG_DATA_HOME/cleverfit
+  report_locale: en
 
-[catalog]
-frontier_scope = "fundable"          # or "all"
-frontier_price_basis = "list"        # or "effective"
+network:
+  timeout_ms: 20000
+  retries: 2
+  user_agent: "cleverfit/{version}"
 
-[pricing]
-cache_unknown = "input"              # or "exclude" / "manual"
-cache_write_fallback = "input"
+catalog:
+  frontier_scope: fundable          # or "all"
+  frontier_price_basis: list        # or "effective"
 
-[[sources]]
-id = "modelsdev"
-kind = "modelsdev"
-url = "https://models.dev/api.json"
-enabled = true
+pricing:
+  cache_read_unknown: fraction      # or "input" / "exclude" / "manual"
+  cache_read_fraction: 0.10         # 10% of input price; most common observed ratio
+  cache_write_unknown: input        # or "exclude" / "manual"
 
-[[sources]]
-id = "openrouter"
-kind = "openrouter"
-url = "https://openrouter.ai/api/v1/models"
-enabled = true
+sources:
+  - id: modelsdev
+    kind: modelsdev
+    url: https://models.dev/api.json
+    enabled: true
+  - id: openrouter
+    kind: openrouter
+    url: https://openrouter.ai/api/v1/models
+    enabled: true
+  - id: opencode-go
+    kind: opencode-go
+    url: https://opencode.ai/inference/go/v1/models
+    enabled: true
+  - id: artificial-analysis
+    kind: artificial-analysis
+    url: https://artificialanalysis.ai/api/v2/language/models/free
+    api_key_env: AA_API_KEY
+    enabled: true
+  - id: manual
+    kind: manual
+    enabled: true
 
-[[sources]]
-id = "opencode-go"
-kind = "opencode-go"
-url = "https://opencode.ai/inference/go/v1/models"
-enabled = true
+funding:
+  order: [free, subscription, payg]
+  sources:
+    - id: free
+      type: free
+      priority: 0
+      providers: [opencode, openrouter]   # free offers from these providers are fundable
+    - id: go
+      type: subscription
+      provider: opencode-go
+      authoritative_source: opencode-go
+      plan: go
+      plan_price_usd: 10
+      period: month
+      allowance_source: api
+      priority: 1
+    - id: openrouter
+      type: payg
+      provider: openrouter
+      authoritative_source: openrouter
+      fee_percent: 5.5
+      priority: 2
 
-[[sources]]
-id = "artificial-analysis"
-kind = "artificial-analysis"
-url = "https://artificialanalysis.ai/api/v2/language/models/free"
-api_key_env = "AA_API_KEY"
-enabled = true
+# Workload shares are configuration. cleverfit computes the blended price from
+# these shares; a provider-published blended price is never assumed.
+workloads:
+  agentic-coding:
+    input: 0.10
+    output: 0.02
+    cache_read: 0.87
+    cache_write: 0.01
+    context_p95: 120000
+    monthly:
+      input_tokens: 10000000
+      output_tokens: 2000000
+      cache_read_tokens: 87000000
+      cache_write_tokens: 1000000
+  chat:
+    input: 0.65
+    output: 0.30
+    cache_read: 0.05
+    cache_write: 0.00
+    context_p95: 32000
 
-[[sources]]
-id = "manual"
-kind = "manual"
-enabled = true
+# Categories are a configurable list. They are independent, and their order here
+# is presentation order, not a ranking. The three below are the default examples;
+# rename them, change their capability and economics criteria, add, or remove
+# categories. Every numeric criterion is configurable per category. The engine
+# evaluates exactly what is defined here.
+categories:
+  - id: free
+    name: Free
+    intended_use: "Best no-cost option for low-stakes work"
+    funding: [free]
+    selection: best_score
+    # no min_score: score is not required; unscored free models are eligible
+    min_speed: 0
+    max_results: 10
+  - id: workhorse
+    name: Workhorse
+    intended_use: "Everyday work; good capability, speed, and low cost"
+    funding: [free, subscription, payg]
+    selection: best_score_under_ceiling
+    min_speed: 40
+    max_results: 10
+    # min_score omitted -> median of scored fundable paid offers
+    cost_ceiling:
+      kind: absolute
+      usd_per_1m_blended: 0.50
+  - id: almost-frontier
+    name: Almost-frontier
+    intended_use: "Near-frontier capability at a fraction of the frontier cost"
+    funding: [free, subscription, payg]
+    selection: best_score_under_ceiling
+    min_speed: 40
+    max_results: 10
+    score_delta: 5
+    cost_ceiling:
+      kind: fraction_of_frontier
+      ratio: 0.10
 
-[funding]
-order = ["free", "subscription", "payg"]
+calibration:
+  examples:
+    free: best-free
+    workhorse:
+      - deepseek/deepseek-v4.1-flash-1017
+    almost_frontier:
+      - moonshotai/kimi-k3.1-pro
 
-[[funding.sources]]
-id = "free"
-type = "free"
-priority = 0
-providers = ["opencode", "openrouter"]   # free offers from these providers are fundable
+coverage:
+  price_change_threshold_percent: 2
+  snapshot_freshness_days: 14
 
-[[funding.sources]]
-id = "go"
-type = "subscription"
-provider = "opencode-go"
-authoritative_source = "opencode-go"
-plan = "go"
-plan_price_usd = 10
-period = "month"
-allowance_source = "api"
-priority = 1
-
-[[funding.sources]]
-id = "openrouter"
-type = "payg"
-provider = "openrouter"
-authoritative_source = "openrouter"
-fee_percent = 5.5
-priority = 2
-
-[workloads.agentic-coding]
-input = 0.10
-output = 0.02
-cache_read = 0.87
-cache_write = 0.01
-context_p95 = 120000
-
-[workloads.agentic-coding.monthly]
-input_tokens = 10000000
-output_tokens = 2000000
-cache_read_tokens = 87000000
-cache_write_tokens = 1000000
-
-[workloads.chat]
-input = 0.65
-output = 0.30
-cache_read = 0.05
-cache_write = 0.00
-context_p95 = 32000
-
-# Categories are a configurable list; ids and names are not reserved. They are
-# independent, and their order here is presentation order, not a ranking.
-# Every numeric criterion is configurable per category.
-[[categories]]
-id = "free"
-name = "Free"
-intended_use = "Best no-cost option for low-stakes work"
-funding = ["free"]
-selection = "best_score"
-min_score = 0
-min_speed = 0
-max_results = 10
-
-[[categories]]
-id = "workhorse"
-name = "Workhorse"
-intended_use = "Everyday work; good capability, speed, and low cost"
-funding = ["free", "subscription", "payg"]
-selection = "best_score_under_ceiling"
-min_speed = 40
-max_results = 10
-# min_score omitted -> median of scored fundable paid offers
-cost_ceiling = { kind = "absolute", usd_per_1m_blended = 0.50 }
-
-[[categories]]
-id = "almost-frontier"
-name = "Almost-frontier"
-intended_use = "Near-frontier capability at a fraction of the frontier cost"
-funding = ["free", "subscription", "payg"]
-selection = "best_score_under_ceiling"
-min_speed = 40
-max_results = 10
-score_delta = 5
-cost_ceiling = { kind = "fraction_of_frontier", ratio = 0.10 }
-
-[calibration]
-examples = { free = "best-free", workhorse = ["deepseek/deepseek-v4.1-flash-1017"], almost_frontier = ["moonshotai/kimi-k3.1-pro"] }
-
-[coverage]
-price_change_threshold_percent = 2
-snapshot_freshness_days = 14
-
-[output]
-dir = ""                # empty means $XDG_DATA_HOME/cleverfit/reports
-write_json = true
-write_diff = true
+output:
+  dir: ""                # empty means $XDG_DATA_HOME/cleverfit/reports
+  write_json: true
+  write_diff: true
 ```
 
 ### Configuration rules
 
 - Unknown keys are errors, not ignored, unless prefixed with `x-`.
-- The complete user-editable configuration is plain TOML with stable keys. An agent can inspect and edit the file directly; there is no hidden settings store or database.
+- The complete user-editable configuration is plain YAML with stable keys. An agent can inspect and edit the file directly; there is no hidden settings store or database.
 - Categories are independent; the configured order is presentation order, not a ranking. Each category has an intended use.
 - Every numeric criterion is configurable per category; the blended price is computed from the workload mix, never assumed from the provider.
+- A category may omit the score criterion; unscored models are eligible and sort after scored models.
+- Cache-read fallback defaults to 10% of input; cache-write fallback defaults to input.
 - Workload shares must sum to 1 within tolerance.
 - Categories must reference known funding sources.
 - A provider with a dedicated adapter must name it in `authoritative_source`; general catalogs then supply metadata only, and duplicate fundable offers are refused.
@@ -306,7 +313,7 @@ Global flags: `--config <path>`, `--data-dir <path>`, `--verbose`, `--quiet`, `-
 
 - `init` writes a commented config if none exists and prints the path. It does not write secrets.
 - `refresh` fetches enabled sources, writes snapshots and `catalog.json`, and prints a summary. `--offline` uses existing snapshots and fails if none exist.
-- `report` computes recommendations from the latest catalog and writes `report.md`, `recommendations.json`, and `diff.md`. It never makes network calls.
+- `report` computes recommendations from the latest catalog and writes `report.md` (including the diff section) and `recommendations.json`, plus `diff.md` when the standalone diff is enabled. It never makes network calls.
 - `check` validates config and snapshots, prints source and coverage status, and exits nonzero on invalid config or unusable snapshots.
 - `usage import` reads the OpenCode SQLite database read-only, aggregates token counts, and writes a local profile. It copies no prompts or messages.
 - `sources list` prints configured sources and their status.
@@ -340,9 +347,9 @@ Data directory: `$XDG_DATA_HOME/cleverfit` by default, overridable.
   catalog.json
   profiles/<id>.json
   reports/<timestamp>/
-    report.md
+    report.md            # includes the diff section
     recommendations.json
-    diff.md
+    diff.md              # optional standalone diff
   latest.json          # pointer to the newest report directory
 ```
 
@@ -402,21 +409,21 @@ The schema is versioned. Additive fields are allowed within a major version; rem
 2. Add fixtures under `tests/fixtures/<kind>/`.
 3. Add unit tests for normalization and malformed records.
 4. Register the kind in `src/sources/registry.ts`.
-5. Add a `[[sources]]` example to `config.example.toml`.
+5. Add a `sources` entry to `config.example.yaml`.
 6. Document the source, its terms, and its attribution in `docs/architecture/README.md` or `docs/sources.md`.
 
 No pricing, category, or report code changes.
 
 ### Add a benchmark input
 
-1. Add a `[[benchmarks]]` block pointing at a JSON or CSV file, or implement a benchmark adapter.
+1. Add a `benchmarks` entry pointing at a JSON or CSV file, or implement a benchmark adapter.
 2. Each score must include a model reference, score name, dimension, date, and source.
 3. Add example rows to `examples/benchmarks/`.
 4. The category engine picks up the score through the configured `score_name`.
 
 ### Add a funding source
 
-1. Add a `[[funding.sources]]` block.
+1. Add a `funding.sources` entry.
 2. If the source computes effective prices differently, extend the pricing engine with a named strategy and tests; do not special-case it in category code.
 
 ## Error and warning model

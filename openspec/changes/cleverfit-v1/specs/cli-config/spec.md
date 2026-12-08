@@ -15,26 +15,26 @@ The CLI SHALL provide `init`, `refresh`, `report`, `check`, `usage import`, and 
 
 ### Requirement: Configuration precedence
 
-Configuration SHALL resolve in the order command-line flags, environment, XDG configuration file, then built-in defaults. The configuration format SHALL be TOML. Invalid configuration SHALL produce an actionable error naming the file and problem, and SHALL exit nonzero.
+Configuration SHALL resolve in the order command-line flags, environment, XDG configuration file, then built-in defaults. The configuration format SHALL be YAML. Invalid configuration SHALL produce an actionable error naming the file and problem, and SHALL exit nonzero.
 
 #### Scenario: Malformed configuration
 
-- **WHEN** the TOML file is malformed
+- **WHEN** the YAML file is malformed
 - **THEN** the command fails with the file path and parse line
 
 ### Requirement: Agent-editable configuration
 
-The complete user-editable configuration SHALL be a plain-text TOML file with stable, documented keys. An agent SHALL be able to inspect and change every user-editable setting by reading and writing that file, without a UI, database, or hidden settings store. The CLI SHALL provide `init` to create a commented file and SHALL document the file as the configuration interface.
+The complete user-editable configuration SHALL be a plain-text YAML file with stable, documented keys. An agent SHALL be able to inspect and change every user-editable setting by reading and writing that file, without a UI, database, or hidden settings store. The CLI SHALL provide `init` to create a commented file and SHALL document the file as the configuration interface.
 
 #### Scenario: Agent edits a setting
 
-- **WHEN** an agent changes a category definition, funding source, workload, or output setting in the TOML file
+- **WHEN** an agent changes a category definition, funding source, workload, or output setting in the YAML file
 - **THEN** the next command uses the new value without a migration or hidden copy
 
 #### Scenario: No opaque settings
 
 - **WHEN** a user-editable setting exists
-- **THEN** it is represented in the TOML file, or in a documented file-based include, and is not stored only in a database or UI
+- **THEN** it is represented in the YAML file, or in a documented file-based include, and is not stored only in a database or UI
 
 ### Requirement: Secrets
 

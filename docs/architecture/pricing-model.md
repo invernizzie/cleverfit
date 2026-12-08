@@ -87,11 +87,12 @@ Cache reads usually cost less than fresh input, and cache writes often cost more
 When a source omits a cache price:
 
 - The offer's cache cost is marked `unknown`.
-- The engine applies the configured fallback policy:
-  - `input` (default): use the input price as a conservative upper bound for cache reads and cache writes.
+- The engine applies the configured fallback policy per class:
+  - `fraction` (default for cache reads): use a configured fraction of the input price. The default fraction is 0.10, the most common cache-read/input ratio observed in the free Artificial Analysis data (median 0.10; mode 0.10 across 364 models with both prices on 2026-12-08).
+  - `input` (default for cache writes): use the input price. Cache writes often cost at or above input, so input is the conservative fallback.
   - `exclude`: drop the offer from cost-ranked categories and list it in coverage.
   - `manual`: use a configured value.
-- The report labels the resulting price as an estimate, shows the fallback used, and states the direction of the error. Using the input price overestimates cache-read cost, which is safe for ranking: a model is not recommended because a missing discount made it look cheaper.
+- The report labels the resulting price as an estimate, shows the fallback used, and states the direction of the error. The input price is a poor proxy for cache reads; the 10% fraction is closer to typical cached-input pricing but can still be wrong for a specific provider.
 
 A missing cache write price is common; Go's DeepSeek V4.1 Flash publishes cache read but not cache write. The fallback is applied per class, so one missing class does not discard the known one.
 

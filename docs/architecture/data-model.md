@@ -18,7 +18,7 @@ A snapshot is the raw response from one source at one time.
 }
 ```
 
-Snapshots are written under the data directory as `snapshots/<source-id>/<timestamp>.json`. They are never edited. A catalog points at the latest successful snapshot per source and records the source status.
+Snapshots are written under the data directory as `snapshots/<source-id>/<timestamp>.json`. They are never edited. A catalog points at the latest successful snapshot per source and records the source status. A refresh with byte-identical content records the successful fetch against the existing snapshot and does not write a duplicate.
 
 ## Source status
 
@@ -184,7 +184,7 @@ The category list is configuration. The engine evaluates the configured list; id
 }
 ```
 
-Rules are declarative. The engine does not contain category-specific branches; it evaluates the configured rule against each offer.
+Rules are declarative. The engine does not contain category-specific branches; it evaluates the configured rule against each offer. A null `minScore` means no score criterion; unscored models are eligible and sort after scored models.
 
 ## Category result
 
@@ -230,6 +230,6 @@ For a provider with a dedicated adapter, that adapter is authoritative for offer
 - Every offer references one model and one funding source.
 - Every model has at least one source-native id in `aliases`.
 - Every price and score has `sourceId` and `fetchedAt`.
-- A model with no score has no recommendation.
+- A model with no score has no recommendation in a category that requires a score; a category with no score criterion may list it after scored models.
 - Unresolved models never enter the category engine.
 - Manual entries are marked `provenance: "manual"`.

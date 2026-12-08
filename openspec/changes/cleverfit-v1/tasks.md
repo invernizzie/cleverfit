@@ -18,7 +18,7 @@
 - [ ] 2.6 Validate workloads (shares sum to one), funding references, categories, and units; produce actionable errors
 - [ ] 2.7 Add config fixtures for valid, invalid, and partial configurations
 - [ ] 2.8 Validate funding authority mapping (no duplicate fundable offers from a general catalog), frontier scope and basis, cache fallback policy, and example monthly volumes
-- [ ] 2.9 Add an agent-editable configuration contract test: every user-editable setting is documented in `config.example.toml` with stable keys and no hidden store
+- [ ] 2.9 Add an agent-editable configuration contract test: every user-editable setting is documented in `config.example.yaml` with stable keys and no hidden store
 
 ## 3. HTTP and snapshots
 
@@ -49,7 +49,7 @@
 - [ ] 5.3 Implement subscription pricing with plan price and per-model monthly allowance
 - [ ] 5.4 Implement allowance consumption and the over-one-month flag
 - [ ] 5.5 Implement workload blending over input, output, cache read, and cache write shares; compute the blend from configured shares and never require a provider-published blend
-- [ ] 5.6 Implement the cache-price fallback policy (`input`, `exclude`, `manual`) with provenance
+- [ ] 5.6 Implement the cache-price fallback policy (`fraction`, `input`, `exclude`, `manual`) with provenance
 - [ ] 5.7 Implement context-tier selection from `context_p95`
 - [ ] 5.8 Implement optional time-multiplier weighting and peak reporting
 - [ ] 5.9 Implement the price explanation object used by the report
@@ -57,16 +57,16 @@
 - [ ] 5.11 Label allowance consumption as exclusive-use and prevent summing alternative recommendations
 - [ ] 5.12 Read allowances per selected plan and test non-uniform plan values
 - [ ] 5.13 Add the documented example monthly volume to built-in profiles with `provenance: example`
-- [ ] 5.14 Set the default cache fallback to input price and test the estimate flag and direction
+- [ ] 5.14 Set the default cache-read fallback to 10% of input price and the cache-write fallback to input; test the estimate flag and direction
 - [ ] 5.15 Add unit tests for every formula, edge case, and missing-data path
 
 ## 6. Category engine
 
 - [ ] 6.1 Implement benchmark score ingestion from the catalog and optional benchmark files
 - [ ] 6.2 Implement the frontier computation and configurable scope
-- [ ] 6.3 Implement eligibility filters: score, speed, context, features, training, ZDR, region, rate limits
+- [ ] 6.3 Implement eligibility filters: optional score, speed, context, features, training, ZDR, region, rate limits
 - [ ] 6.4 Implement the configurable category list, all per-category numeric criteria, and declarative rules; ship free, workhorse, and almost-frontier as the default set
-- [ ] 6.5 Implement selection strategies and deterministic tie-breaks
+- [ ] 6.5 Implement selection strategies and deterministic tie-breaks, including unscored-last ordering
 - [ ] 6.6 Implement calibration against configured example models
 - [ ] 6.7 Implement sorted category results, configurable result limits, and exclusion reporting
 - [ ] 6.8 Implement fundable-only frontier scope and the published list-price basis
@@ -78,7 +78,7 @@
 
 - [ ] 7.1 Implement the Markdown report renderer with all required sections
 - [ ] 7.2 Implement the versioned `recommendations.json` writer
-- [ ] 7.3 Implement the diff engine for models, prices, scores, categories, allowances, and sources
+- [ ] 7.3 Implement the diff engine for models, prices, scores, categories, allowances, and sources; render the diff as a section of `report.md` and optionally as a standalone file
 - [ ] 7.4 Implement coverage rendering for unmatched, unscored, stale, missing-cache, and excluded items
 - [ ] 7.5 Add the Artificial Analysis attribution and models.dev MIT notice to the report footer and README
 - [ ] 7.6 Add a privacy check that fails tests if prompts, messages, or keys appear in outputs
@@ -108,7 +108,7 @@
 - [ ] 10.3 Calibrate default thresholds against the captain's example models
 - [ ] 10.4 Generate a real report and review it for correctness and clarity
 - [ ] 10.5 Run `check --strict` and resolve actionable warnings
-- [ ] 10.6 Update `README.md`, `docs/architecture/`, and `config.example.toml` with the final behavior
+- [ ] 10.6 Update `README.md`, `docs/architecture/`, and `config.example.yaml` with the final behavior
 - [ ] 10.7 Validate the live Go allowance values per plan and update the example config if needed
 - [ ] 10.8 Confirm reference-only providers do not enter categories and that coverage counts are reasonable
 

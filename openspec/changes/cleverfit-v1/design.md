@@ -68,7 +68,7 @@ Alternative rejected: hardcoded model lists or a single composite score.
 
 ### 6. User data lives outside the repository
 
-Follow ADR 0004. Config and secrets are XDG-local; the repo ships `config.example.toml`. The complete user-editable configuration is plain TOML with stable keys; an agent can edit it directly, and there is no hidden settings store. Snapshots and reports live in the data directory. The optional OpenCode usage import is read-only and local.
+Follow ADR 0004. Config and secrets are XDG-local; the repo ships `config.example.yaml`. The complete user-editable configuration is plain YAML with stable keys; an agent can edit it directly, and there is no hidden settings store. Snapshots and reports live in the data directory. The optional OpenCode usage import is read-only and local.
 
 Alternative rejected: committing a personal config or storing keys in config.
 
@@ -103,7 +103,7 @@ The repository has no no-mistakes pipeline available in this home. The first rel
 | Source schemas change without notice | Adapters isolate parsing; fixtures and optional live tests catch drift; stale snapshots keep the tool usable |
 | Default category thresholds are wrong at first | Calibration table, visible thresholds, and a first-run calibration against the captain's examples |
 | Subscription terms are not machine-readable everywhere | Manual config entries use the same normalized shapes; the report marks manual provenance |
-| Cache prices are missing in some sources | Explicit fallback policy, never zero; report flags the estimate |
+| Cache prices are missing in some sources | Explicit fallback policy, never zero; cache reads default to 10% of input, cache writes to input; the report flags the estimate |
 | Users treat recommendations as financial advice | The report states assumptions, source dates, and that costs are estimates |
 | Lexicographic funding preference leaves capability on the table | The report shows the best alternative from each funding class; the user can override manually |
 | Allocated subscription rate is mistaken for a bill | The report separates plan outlay from allocated rate and labels consumption exclusive-use |

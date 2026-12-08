@@ -62,17 +62,22 @@ Subscription allowances SHALL be read for the selected plan from the source or m
 
 ### Requirement: Cache-aware workload cost
 
-The blended workload price SHALL include input, output, cache-read, and cache-write shares. Missing cache prices SHALL be reported as unknown and costed with an explicit, configurable fallback; they SHALL NOT be treated as zero. The default fallback SHALL be the input price, and the report SHALL state the direction of the estimate. Configuration MAY choose to exclude offers with unknown cache prices instead.
+The blended workload price SHALL include input, output, cache-read, and cache-write shares. Missing cache prices SHALL be reported as unknown and costed with an explicit, configurable fallback; they SHALL NOT be treated as zero. The default cache-read fallback SHALL be 10% of the input price, the most common observed cache-read/input ratio in the free Artificial Analysis data; the default cache-write fallback SHALL be the input price. The report SHALL state the direction of the estimate. Configuration MAY choose a different fraction, the input price, or exclusion.
 
 #### Scenario: Cache-dominant workload
 
 - **WHEN** a workload profile is 97% cache reads and a model has no cache-read price
-- **THEN** the report flags the model's cost as estimated and shows the input-price fallback used
+- **THEN** the report flags the model's cost as estimated and shows the 10%-of-input fallback used
 
 #### Scenario: Cache write missing
 
 - **WHEN** a model publishes a cache-read price but no cache-write price
 - **THEN** the cache-write share is costed with the configured fallback and the report flags the estimate
+
+#### Scenario: Default cache-read fraction
+
+- **WHEN** a model has no cache-read price and the default policy is active
+- **THEN** the cache-read share is costed at 10% of the input price and the report flags the estimate
 
 ### Requirement: Workload profiles
 
