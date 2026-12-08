@@ -23,6 +23,7 @@ Constraints that shape the implementation:
 
 - A gateway, proxy, router, or runtime integration.
 - Automatic model selection for tasks.
+- Classifier-based session-to-tier routing; this is a future concern, not v1.
 - A database, service, daemon, or web UI.
 - Paid benchmark data or a paid API dependency for the core.
 - npm publication or a stable 1.0 schema in this change.
@@ -59,7 +60,7 @@ Alternative rejected: computing prices inside the report templates. It would be 
 
 ### 5. Tier rules are declarative configuration
 
-Follow ADR 0006. The engine evaluates configured eligibility and price rules; it has no built-in model names. Defaults are calibrated against example models after the first scored run.
+Follow ADR 0006. The engine evaluates a configured list of tiers; it has no built-in tier set, names, or model names. Each tier defines its id, name, funding classes, capability criteria, economics criteria, and selection strategy. The default configuration ships free, workhorse, and almost-frontier, calibrated against example models after the first scored run.
 
 Relative ceilings use the frontier model's **pay-as-you-go list-price blend**, not its subscription-effective blend, because a large allowance would otherwise make the ceiling impossible to meet. Within a tier, funding classes are tried in the configured order and the first eligible class supplies the pick; the other classes supply alternatives. A free model at the capability floor can therefore beat a stronger subscription model, which is the stated preference and is made visible in the alternatives.
 
@@ -67,7 +68,7 @@ Alternative rejected: hardcoded model lists or a single composite score.
 
 ### 6. User data lives outside the repository
 
-Follow ADR 0004. Config and secrets are XDG-local; the repo ships `config.example.toml`. Snapshots and reports live in the data directory. The optional OpenCode usage import is read-only and local.
+Follow ADR 0004. Config and secrets are XDG-local; the repo ships `config.example.toml`. The complete user-editable configuration is plain TOML with stable keys; an agent can edit it directly, and there is no hidden settings store. Snapshots and reports live in the data directory. The optional OpenCode usage import is read-only and local.
 
 Alternative rejected: committing a personal config or storing keys in config.
 
@@ -117,3 +118,7 @@ Greenfield. No migration. The first release is `0.1.0`. Rollback is deleting the
 - Which additional benchmark file format to support first (JSON versus CSV) — deferrable; JSON is enough for v1 and CSV can be added without changing the tier engine.
 - Whether to publish to npm at the first release — deferred to the captain.
 - The exact default threshold values — calibrated after the first live scored run; the config schema and engine do not change.
+
+## Future concerns
+
+- **Classifier-assisted tier selection.** A decision or zero-shot classifier could read an initial prompt or session transcript and suggest a tier. This is not v1: v1 is advisory and never routes. A future version would need its own privacy, accuracy, and authority review, and would not change the core pricing or tier engine.

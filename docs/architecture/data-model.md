@@ -163,6 +163,8 @@ Scores are keyed by model and score name. A model can have a headline score and 
 
 ## Tier rule
 
+The tier list is configuration. The engine evaluates the configured list; ids and names are not reserved. The default set ships `free`, `workhorse`, and `almost-frontier`. Each entry is one rule:
+
 ```json
 {
   "id": "workhorse",

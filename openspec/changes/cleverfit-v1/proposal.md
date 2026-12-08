@@ -8,10 +8,10 @@ Keeping a personal agent fleet on cost-effective models is a recurring research 
 - Add snapshot-based catalog ingestion for public model sources: models.dev, OpenRouter, OpenCode Go, Artificial Analysis, and a manual config source.
 - Add funding-aware pricing: free, subscription quota, and pay-as-you-go, with cache-aware workload costs and allowance math.
 - Distinguish fundable offers from reference-only catalog entries; use the dedicated adapter for each funded provider.
-- Add benchmark-driven capability tiers: free, workhorse, and almost-frontier, derived from benchmark scores and price ceilings anchored to the frontier's pay-as-you-go list price.
+- Add benchmark-driven capability tiers with a configurable tier list: name, capability criteria, and economics criteria. The default set is free, workhorse, and almost-frontier, derived from benchmark scores and price ceilings anchored to the frontier's pay-as-you-go list price.
 - Apply funding-class-first selection within each tier: free, then subscription, then pay-as-you-go, with alternatives shown from the other classes.
 - Add Markdown, JSON, and diff outputs with coverage, provenance, and attribution.
-- Add a TOML configuration surface with XDG-aware defaults and environment-only secrets.
+- Add an agent-editable plain-TOML configuration surface with XDG-aware defaults and environment-only secrets. The complete user-editable setting surface lives in the file; there is no hidden settings store.
 - Add OpenSpec requirements and durable architecture documentation.
 - Explicitly exclude any gateway, proxy, per-request routing, or automatic task-to-model assignment.
 

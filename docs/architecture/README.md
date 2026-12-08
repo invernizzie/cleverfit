@@ -15,7 +15,8 @@ It is not a gateway, proxy, or router. It makes no request-path decisions and ch
 3. **Honest about missing data.** A missing benchmark, cache price, or source never becomes zero or a silent guess. It becomes an explicit coverage entry.
 4. **Safe by default.** No secrets in the repository, no personal usage data in outputs, no telemetry, and network access only to configured sources.
 5. **Extensible at the edges.** New sources, subscriptions, and benchmark inputs are adapters or config. The pricing, tier, and reporting cores stay stable.
-6. **Small.** One CLI, a library, a handful of adapters, fixture-based tests. No service, database, or daemon.
+6. **Agent-editable.** The complete user-editable configuration is plain TOML with stable keys. An agent can read and change it directly; there is no hidden settings store.
+7. **Small.** One CLI, a library, a handful of adapters, fixture-based tests. No service, database, or daemon.
 
 ## System context
 
@@ -73,6 +74,8 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 - Cache prices are never treated as zero by default.
 - Funding priority never overrides a capability or eligibility failure.
 - Funding-class selection within a tier is lexicographic: free, then subscription, then pay-as-you-go.
+- Tier definitions are configuration; the engine has no hardcoded tier names or criteria.
+- Every user-editable setting is represented in the TOML configuration file.
 - Relative tier ceilings use the frontier's pay-as-you-go list-price blend, not its subscription-effective blend.
 - Subscription allowance consumption is exclusive-use; alternative recommendations are never summed into one portfolio figure.
 - A recommendation never causes a network call or a configuration write.

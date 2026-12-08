@@ -220,6 +220,7 @@ cache_read = 0.05
 cache_write = 0.00
 context_p95 = 32000
 
+# Tiers are a configurable list; ids and names are not reserved.
 [[tiers]]
 id = "free"
 name = "Free"
@@ -262,6 +263,7 @@ write_diff = true
 ### Configuration rules
 
 - Unknown keys are errors, not ignored, unless prefixed with `x-`.
+- The complete user-editable configuration is plain TOML with stable keys. An agent can inspect and edit the file directly; there is no hidden settings store or database.
 - Workload shares must sum to 1 within tolerance.
 - Tiers must reference known funding sources.
 - A provider with a dedicated adapter must name it in `authoritative_source`; general catalogs then supply metadata only, and duplicate fundable offers are refused.

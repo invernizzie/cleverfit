@@ -22,6 +22,20 @@ Configuration SHALL resolve in the order command-line flags, environment, XDG co
 - **WHEN** the TOML file is malformed
 - **THEN** the command fails with the file path and parse line
 
+### Requirement: Agent-editable configuration
+
+The complete user-editable configuration SHALL be a plain-text TOML file with stable, documented keys. An agent SHALL be able to inspect and change every user-editable setting by reading and writing that file, without a UI, database, or hidden settings store. The CLI SHALL provide `init` to create a commented file and SHALL document the file as the configuration interface.
+
+#### Scenario: Agent edits a setting
+
+- **WHEN** an agent changes a tier definition, funding source, workload, or output setting in the TOML file
+- **THEN** the next command uses the new value without a migration or hidden copy
+
+#### Scenario: No opaque settings
+
+- **WHEN** a user-editable setting exists
+- **THEN** it is represented in the TOML file, or in a documented file-based include, and is not stored only in a database or UI
+
 ### Requirement: Secrets
 
 API keys SHALL be supplied through environment variables named in configuration. The CLI MAY read an XDG configuration `.env` file as a convenience. Secrets SHALL never be written to snapshots, reports, logs, or committed files.

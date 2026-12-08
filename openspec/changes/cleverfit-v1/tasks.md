@@ -10,7 +10,7 @@
 
 ## 2. Configuration and secrets
 
-- [ ] 2.1 Define the config schema for general, network, sources, funding, workloads, tiers, calibration, coverage, and output
+- [ ] 2.1 Define the config schema for general, network, sources, funding, workloads, tiers, calibration, coverage, and output, including arbitrary tier ids, names, capability criteria, and economics criteria
 - [ ] 2.2 Implement config loading with precedence: flags, environment, XDG file, defaults
 - [ ] 2.3 Implement XDG config and data path resolution with test overrides
 - [ ] 2.4 Implement `init` to create a commented config and print its path without writing secrets
@@ -18,6 +18,7 @@
 - [ ] 2.6 Validate workloads (shares sum to one), funding references, tiers, and units; produce actionable errors
 - [ ] 2.7 Add config fixtures for valid, invalid, and partial configurations
 - [ ] 2.8 Validate funding authority mapping (no duplicate fundable offers from a general catalog), frontier scope and basis, cache fallback policy, and example monthly volumes
+- [ ] 2.9 Add an agent-editable configuration contract test: every user-editable setting is documented in `config.example.toml` with stable keys and no hidden store
 
 ## 3. HTTP and snapshots
 
@@ -64,7 +65,7 @@
 - [ ] 6.1 Implement benchmark score ingestion from the catalog and optional benchmark files
 - [ ] 6.2 Implement the frontier computation and configurable scope
 - [ ] 6.3 Implement eligibility filters: score, speed, context, features, training, ZDR, region, rate limits
-- [ ] 6.4 Implement declarative tier rules for free, workhorse, and almost-frontier
+- [ ] 6.4 Implement the configurable tier list and declarative rules; ship free, workhorse, and almost-frontier as the default set
 - [ ] 6.5 Implement selection strategies and deterministic tie-breaks
 - [ ] 6.6 Implement calibration against configured example models
 - [ ] 6.7 Implement alternative selection and exclusion reporting

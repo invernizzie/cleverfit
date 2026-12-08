@@ -1,6 +1,9 @@
 # cleverfit example configuration.
 #
 # Copy this to $XDG_CONFIG_HOME/cleverfit/config.toml and edit.
+# This file is the complete user-editable configuration. It is plain TOML with
+# stable keys, intended to be read and edited directly by an agent. There is no
+# hidden settings store.
 # Never commit a real configuration: subscription terms, plan prices, and keys
 # are user data.
 #
@@ -104,6 +107,9 @@ cache_read = 0.05
 cache_write = 0.00
 context_p95 = 32000
 
+# Tiers are a configurable list. The three below are the default examples;
+# rename them, change their capability and economics criteria, add, or remove
+# tiers. The engine evaluates exactly what is defined here.
 [[tiers]]
 id = "free"
 name = "Free"

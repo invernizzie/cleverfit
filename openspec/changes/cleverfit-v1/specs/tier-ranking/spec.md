@@ -31,13 +31,32 @@ Relative tier ceilings SHALL be computed from the frontier model's blended pay-a
 - **WHEN** the frontier model is available on a subscription with a large allowance
 - **THEN** its relative ceiling uses the list-price basis, and the report shows both the list price and the subscription-effective price
 
-### Requirement: Tier rules
+### Requirement: Configurable tier list
 
-The system SHALL support the free, workhorse, and almost-frontier tiers. Each tier SHALL have configurable eligibility for minimum score, minimum speed, context, feature flags, and constraints, plus a price limit. The workhorse score floor SHALL be derived from scored fundable paid offers, not from reference-only or free offers. Defaults SHALL be documented and calibrated against the configured example models.
+The system SHALL evaluate a configurable list of tiers. Each tier SHALL define its id, name, funding classes, capability criteria (minimum score, minimum speed, context, feature flags, and constraints), economics criteria (an absolute or relative price limit), and selection strategy. The engine SHALL NOT hardcode the default tier set, names, or criteria.
+
+#### Scenario: Rename and retune a tier
+
+- **WHEN** a user renames `workhorse` to `daily-driver` and changes its score floor and price ceiling
+- **THEN** the report uses the new name and criteria, and no built-in tier named `workhorse` remains
+
+#### Scenario: Add or remove a tier
+
+- **WHEN** a user adds a fourth tier to the configuration or removes one of the defaults
+- **THEN** the engine evaluates exactly the configured tiers and the report shows them
+
+### Requirement: Default tiers
+
+The default configuration SHALL ship the free, workhorse, and almost-frontier tiers. The default workhorse score floor SHALL be derived from scored fundable paid offers, not from reference-only or free offers. Defaults SHALL be documented and calibrated against the configured example models.
+
+#### Scenario: Default set
+
+- **WHEN** no tier configuration is supplied
+- **THEN** the report uses the default free, workhorse, and almost-frontier tiers
 
 #### Scenario: No qualifying model
 
-- **WHEN** no offer meets the workhorse price ceiling
+- **WHEN** no offer meets a tier's criteria
 - **THEN** the tier reports no qualifying model and shows the closest candidates with the failing dimension named
 
 ### Requirement: Funding-class selection

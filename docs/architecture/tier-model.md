@@ -34,7 +34,9 @@ Relative ceilings are computed from the frontier's **pay-as-you-go list-price bl
 
 ## Tiers
 
-### Free
+Tiers are a configuration list, not a fixed enum. The default configuration ships `free`, `workhorse`, and `almost-frontier`; the engine evaluates exactly the tiers defined. Each tier defines its id, name, funding classes, capability criteria, economics criteria, and selection strategy. The three subsections below describe the default set; rename, retune, add, or remove them in configuration.
+
+### Free (default)
 
 Funding type `free`. The tier answers "what is the best free model available?"
 
@@ -42,7 +44,7 @@ Funding type `free`. The tier answers "what is the best free model available?"
 - Selection: highest score; tie-break speed, context, then no-training-on-data.
 - If the best free model is below the workhorse score floor, the report says so.
 
-### Workhorse (good + fast + cheap)
+### Workhorse (default, good + fast + cheap)
 
 The everyday tier.
 
@@ -54,7 +56,7 @@ The everyday tier.
   - `minScore`: median score of scored **fundable paid** offers. Reference-only and free offers do not set the paid floor.
   - `costCeiling`: the lower of $0.50 per 1M blended or 10% of the frontier's pay-as-you-go list-price blend.
 
-### Almost-frontier
+### Almost-frontier (default)
 
 Near-frontier capability at a fraction of the frontier's cost.
 
@@ -134,3 +136,5 @@ Given the same catalog and config, the algorithm produces the same picks and ord
 ## Non-goal: routing
 
 The engine does not choose a model per request, call a provider, or change an agent's configuration. It produces an advisory report. The human remains the router.
+
+A future decision or zero-shot classifier could read an initial prompt or session transcript and suggest a tier. That would be a separate feature with its own privacy, accuracy, and authority review; it is not v1. V1 never routes.
