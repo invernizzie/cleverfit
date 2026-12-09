@@ -36,9 +36,13 @@ function requireNoExtra(args: CliArgs, allowed: number): void {
   }
 }
 
+function environmentConfigPath(): string | null {
+  const value = process.env.CLEVERFIT_CONFIG;
+  return value && value.trim() !== "" ? value : null;
+}
+
 async function runInit(args: CliArgs): Promise<number> {
-  const configFile =
-    args.configPath ?? process.env.CLEVERFIT_CONFIG ?? defaultConfigFile(process.env);
+  const configFile = args.configPath ?? environmentConfigPath() ?? defaultConfigFile(process.env);
   const existed = existsSync(configFile);
   if (existed && !args.force) {
     throw new ConfigError(
@@ -163,7 +167,7 @@ async function runReport(args: CliArgs, loaded: LoadedConfig): Promise<number> {
       process.stdout.write(
         pick.pick
           ? `  ${terminalSafe(pick.name)}: ${terminalSafe(pick.pick.modelName)} (score ${pick.pick.score?.toFixed(2) ?? "unscored"}, $${pick.pick.effectiveBlendedUsdPer1m.toFixed(4)}/1M)\n`
-          : `  ${pick.name}: no qualifying model\n`,
+          : `  ${terminalSafe(pick.name)}: no qualifying model\n`,
       );
     }
     process.stdout.write(

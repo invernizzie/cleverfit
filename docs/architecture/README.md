@@ -122,6 +122,11 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 
 The live verification on 2026-12-08 (UTC 2026-12-09) exercised all four Artificial Analysis pages (782 models, 171 non-null headline scores). The free tier returned null coding and agentic indices for every model; the report records that as missing coverage. The same run calibrated the default almost-frontier thresholds against the documented examples.
 
+## Known v0.1 follow-ups
+
+- **R7 huge finite price bound:** add an upper sanity bound for finite prices; `1e308` currently overflows arithmetic and renders as `n/a`.
+- **R8 dropped category placements:** the diff reports new placements and real rank moves, but does not yet report a model that leaves one category while remaining in another.
+
 ## Reading guide
 
 - `data-model.md` — the normalized catalog, provenance, and identity resolution.

@@ -319,11 +319,15 @@ export async function refreshSources(options: RefreshOptions): Promise<RefreshRe
     );
   }
   const hasAnyData = sourceInputs.some((input) => !isDataEmpty(input.data));
-  const manualEnabled = enabled.some((source) => source.kind === "manual");
-  if (!hasAnyData && manualEnabled) {
-    warnings.push(
-      `Source "manual" returned a successful but empty catalog; no models, offers, or scores were configured.`,
-    );
+  const manualSourceIds = enabled
+    .filter((source) => source.kind === "manual")
+    .map((source) => source.id);
+  if (!hasAnyData && manualSourceIds.length > 0) {
+    for (const sourceId of manualSourceIds) {
+      warnings.push(
+        `Source "${sourceId}" returned a successful but empty catalog; no models, offers, or scores were configured.`,
+      );
+    }
   }
   if (!offline && readableSources === 0) {
     throw new RuntimeError(

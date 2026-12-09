@@ -28,9 +28,9 @@ export function retryAfterMs(headers: Headers): number | null {
   const value = headers.get("retry-after");
   if (!value) return null;
   const seconds = Number(value);
-  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1000, 60_000);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1000, 86_400_000);
   const date = Date.parse(value);
-  if (Number.isFinite(date)) return Math.max(0, Math.min(date - Date.now(), 60_000));
+  if (Number.isFinite(date)) return Math.max(0, Math.min(date - Date.now(), 86_400_000));
   return null;
 }
 
@@ -91,6 +91,11 @@ export async function httpGet(url: string, options: HttpGetOptions): Promise<Htt
 
     if (isRetryableStatus(response.status) && attempt < maxAttempts - 1) {
       const retryAfter = retryAfterMs(response.headers);
+      if (response.status === 429 && retryAfter !== null && retryAfter > 120_000) {
+        throw new RuntimeError(
+          `Rate limited by ${redactUrl(url)}; retry after ${Math.ceil(retryAfter / 1000)}s (the configured backoff cap is 120s)`,
+        );
+      }
       const delay = retryAfter ?? Math.min(500 * 2 ** attempt, 15_000);
       options.log?.(
         `HTTP ${response.status} from ${redactUrl(url)}; retrying in ${delay}ms (rate-limit aware)`,

@@ -54,6 +54,26 @@ describe("HTTP helper", () => {
     expect(sleeps).toEqual([2000]);
   });
 
+  test("fails fast on a rate limit whose Retry-After exceeds the backoff cap", async () => {
+    let calls = 0;
+    await expect(
+      httpGet("https://example.test/data", {
+        timeoutMs: 1000,
+        retries: 3,
+        userAgent: "cleverfit/test",
+        fetchImpl: (async () => {
+          calls += 1;
+          return new Response("limited", {
+            status: 429,
+            headers: { "retry-after": "86400" },
+          });
+        }) as unknown as typeof fetch,
+        sleepImpl: async () => {},
+      }),
+    ).rejects.toThrow(/Rate limited/);
+    expect(calls).toBe(1);
+  });
+
   test("does not retry a non-retryable client error", async () => {
     let calls = 0;
     await expect(

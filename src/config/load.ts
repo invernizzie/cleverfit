@@ -39,7 +39,9 @@ export function loadConfig(options: ConfigLoadOptions = {}): LoadedConfig {
   const env = options.env ?? process.env;
   const cwd = options.cwd ?? process.cwd();
   const warnings: string[] = [];
-  const configFile = options.configPath ?? env.CLEVERFIT_CONFIG ?? defaultConfigFile(env);
+  const envConfigPath =
+    env.CLEVERFIT_CONFIG && env.CLEVERFIT_CONFIG.trim() !== "" ? env.CLEVERFIT_CONFIG : null;
+  const configFile = options.configPath ?? envConfigPath ?? defaultConfigFile(env);
 
   let config: CleverfitConfig;
   let configFileLoaded = false;

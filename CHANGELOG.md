@@ -25,7 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Free funding now requires every explicit token class to be zero; cache-paid offers are priced through their actual funding path and flagged as estimates.
 - Negative context-tier prices, manual cache prices, and cache fallbacks are rejected at config load and in catalog validation.
 - Usage import normalizes rounded shares to sum exactly to one and round-trips through the profile loader.
-- Report cells and headings escape HTML and Markdown; terminal fields strip ANSI/OSC and replace CR/LF/tab; source error bodies are sanitized.
+- Report cells and headings escape HTML and Markdown; terminal fields, including report no-pick category names, strip ANSI/OSC and replace CR/LF/tab; source error bodies are sanitized.
 - Source and profile ids are validated and snapshot/profile/latest pointers are contained to their data roots.
 - Catalog warnings and invalid-price offers appear in coverage and check diagnostics.
 - Explicitly funded manual offers are exempt from dedicated-adapter suppression.
@@ -34,7 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Diff output tracks placements per category, reports new category membership as a new placement, and emits only real moves.
 - A successful empty source response exits 0 with an explicit warning; manual data and empty manual-only refreshes count as readable.
 - Old schemaVersion 1 catalogs without additive fields load with safe defaults instead of crashing.
-- An empty `CLEVERFIT_CONFIG` is treated as unset.
+- An empty or whitespace `CLEVERFIT_CONFIG` is treated as unset, so default discovery and `init` work.
 - A missing explicit `--config` path is a config error naming the path.
 
 ### Notes

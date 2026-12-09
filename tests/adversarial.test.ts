@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildCatalog } from "../src/catalog/build";
 import { evaluateCategories } from "../src/categories/engine";
@@ -29,9 +29,9 @@ import {
   fixedClock,
   installAllFixtures,
   loadedFor,
-  readFixtureJson,
   tempDir,
   testConfig,
+  writeFileAt,
 } from "./helpers";
 
 const STATUS: SourceStatus = {
@@ -527,6 +527,8 @@ describe("F4 injection", () => {
     expect(terminalSafe(hostile)).not.toContain("\u001b");
     expect(terminalSafe("a\nb\tc")).toBe("a b c");
     expect(markdown).not.toContain("\nFAKE HEADING LINE");
+    expect(markdown).not.toContain("\r");
+    expect(markdown).not.toContain("\t");
   });
 
   test("CLI human output contains no ANSI or OSC control sequences", async () => {
@@ -534,7 +536,9 @@ describe("F4 injection", () => {
     const configPath = resolve(root, "config.yaml");
     const dataDir = resolve(root, "data");
     const hostileYaml =
-      "Evil <img src=x onerror=alert(1)> \\nFAKE PICK LINE \\u001b[31mPWNED\\u001b[0m";
+      "Evil <img src=x onerror=alert(1)> \\nFAKE PICK LINE \\rFAKE_PICK_CR \\tTAB_PICK \\u001b[31mANSI_PICK\\u001b[0m \\u001b]0;OSC_PICK\\u0007 <b>HTML_PICK</b>";
+    const noPickYaml =
+      "NoPick\\nFAKE_NOPICK_LINE\\rFAKE_NOPICK_CR\\tTAB_NOPICK \\u001b[34mANSI_NOPICK\\u001b[0m \\u001b]0;OSC_NOPICK\\u0007 <u>HTML_NOPICK</u>";
     writeFileSync(
       configPath,
       `sources:
@@ -555,6 +559,14 @@ categories:
     funding: [free]
     selection: best_score
     min_score: null
+    min_speed: 0
+    max_results: 5
+  - id: nopick
+    name: "${noPickYaml}"
+    intended_use: probe
+    funding: [free]
+    selection: best_score
+    min_score: 1000
     min_speed: 0
     max_results: 5
 manual:
@@ -595,6 +607,8 @@ manual:
     );
     expect(report.exitCode).toBe(0);
     const stdout = report.stdout.toString();
+    expect(stdout).toContain("no qualifying model");
+    expect(stdout).toContain("NoPick");
     expect(stdout).not.toContain("\u001b");
     const forged = stdout.split("\n").filter((line) => line.trim().startsWith("FAKE"));
     expect(forged).toEqual([]);
@@ -1046,11 +1060,25 @@ describe("R5 empty manual source", () => {
     expect(result.catalog.counts.models).toBe(0);
     expect(result.warnings.join(" ")).toContain("empty catalog");
   });
+
+  test("the empty-catalog warning names the enabled manual source id", async () => {
+    const config = testConfig((value) => {
+      value.sources = [
+        { id: "local-manual", kind: "manual", url: null, apiKeyEnv: null, enabled: true },
+      ];
+    });
+    const dataDir = tempDir("empty-local-manual");
+    const loaded = loadedFor(config, dataDir);
+    const result = await refreshSources({ loaded, clock: fixedClock() });
+    expect(result.warnings.join(" ")).toContain('Source "local-manual"');
+  });
 });
 
 describe("R6 empty environment config path", () => {
-  test("an empty CLEVERFIT_CONFIG is treated as unset", () => {
+  test("an empty CLEVERFIT_CONFIG falls back to default discovery", () => {
     const root = tempDir("empty-env-config");
+    const configPath = resolve(root, ".config", "cleverfit", "config.yaml");
+    writeFileAt(configPath, "general:\n  data_dir: from-default\n");
     const loaded = loadConfig({
       env: {
         HOME: root,
@@ -1060,8 +1088,26 @@ describe("R6 empty environment config path", () => {
       },
       cwd: root,
     });
-    expect(loaded.configFileLoaded).toBe(false);
-    expect(loaded.paths.configFile).toBeNull();
+    expect(loaded.configFileLoaded).toBe(true);
+    expect(loaded.paths.configFile).toBe(configPath);
+  });
+
+  test("cleverfit init works with an empty CLEVERFIT_CONFIG", () => {
+    const root = tempDir("empty-env-init");
+    const cli = resolve(import.meta.dir, "..", "src", "cli", "index.ts");
+    const result = Bun.spawnSync(["bun", cli, "init"], {
+      env: {
+        ...process.env,
+        HOME: root,
+        XDG_CONFIG_HOME: resolve(root, ".config"),
+        XDG_DATA_HOME: resolve(root, ".local", "share"),
+        CLEVERFIT_CONFIG: "",
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(result.exitCode).toBe(0);
+    expect(existsSync(resolve(root, ".config", "cleverfit", "config.yaml"))).toBe(true);
   });
 });
 
