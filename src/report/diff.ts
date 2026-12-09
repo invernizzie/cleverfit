@@ -101,29 +101,29 @@ export function diffReports(
       });
       continue;
     }
-    const currentCategories = new Set(list.map((placement) => placement.categoryId));
-    const previousCategories = new Set(
-      (previousList ?? []).map((placement) => placement.categoryId),
+    const previousByCategory = new Map(
+      (previousList ?? []).map((placement) => [placement.categoryId, placement]),
     );
-    const categoryChanged =
-      currentCategories.size !== previousCategories.size ||
-      [...currentCategories].some((id) => !previousCategories.has(id));
-    if (categoryChanged || currentFirst.categoryId !== previousFirst.categoryId) {
-      rankingMoves.push({
-        modelId,
-        modelName: currentFirst.entry.modelName,
-        from: `${previousFirst.categoryId} #${previousFirst.entry.rank}`,
-        to: `${currentFirst.categoryId} #${currentFirst.entry.rank}`,
-        detail: `Moved between categories`,
-      });
-    } else if (currentFirst.entry.rank !== previousFirst.entry.rank) {
-      rankingMoves.push({
-        modelId,
-        modelName: currentFirst.entry.modelName,
-        from: `${previousFirst.categoryId} #${previousFirst.entry.rank}`,
-        to: `${currentFirst.categoryId} #${currentFirst.entry.rank}`,
-        detail: "Rank changed",
-      });
+    for (const placement of list) {
+      const previousPlacement = previousByCategory.get(placement.categoryId);
+      if (!previousPlacement) {
+        additions.push({
+          modelId,
+          modelName: placement.entry.modelName,
+          to: `${placement.categoryId} #${placement.entry.rank}`,
+          detail: `New placement in ${placement.categoryId}`,
+        });
+        continue;
+      }
+      if (previousPlacement.entry.rank !== placement.entry.rank) {
+        rankingMoves.push({
+          modelId,
+          modelName: placement.entry.modelName,
+          from: `${placement.categoryId} #${previousPlacement.entry.rank}`,
+          to: `${placement.categoryId} #${placement.entry.rank}`,
+          detail: "Rank changed",
+        });
+      }
     }
     if (
       priceChange(

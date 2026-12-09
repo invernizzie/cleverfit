@@ -139,3 +139,41 @@ export function slugify(value: string): string {
     .replace(/[^a-z0-9.]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping terminal escape sequences is the purpose
+const CONTROL_SEQUENCE = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))/g;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping terminal control characters is the purpose
+const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
+
+/** Remove ANSI/OSC escape sequences and control characters from terminal-bound text. */
+export function stripControlSequences(value: string): string {
+  return value.replace(CONTROL_SEQUENCE, "").replace(CONTROL_CHARACTERS, "").replace(/\r/g, "");
+}
+
+export function terminalSafe(value: string): string {
+  return stripControlSequences(value);
+}
+
+/** Escape data-derived text for Markdown cells, headings, and prose. */
+export function markdownInline(value: string): string {
+  return stripControlSequences(value)
+    .replace(/\r?\n/g, " ")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+    .replace(/\\/g, "\\\\")
+    .replace(/`/g, "\\`")
+    .replace(/\*/g, "\\*")
+    .replace(/_/g, "\\_")
+    .replace(/\[/g, "\\[")
+    .replace(/\]/g, "\\]")
+    .replace(/\|/g, "\\|");
+}
+
+export const SAFE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+export function isSafeId(value: string): boolean {
+  return SAFE_ID_PATTERN.test(value);
+}

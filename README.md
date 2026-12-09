@@ -92,7 +92,7 @@ Data lives under `$XDG_DATA_HOME/cleverfit` by default:
 
 cleverfit merges model records on exact canonical identifiers or configured aliases. Canonical id comparison ignores letter case. Fuzzy names never merge; unresolved records appear in coverage and stay out of recommendations. Add an alias in `aliases:` when a source uses a new id.
 
-An offer is fundable only when a configured funding source covers its provider. Other offers remain reference-only for context and coverage. For a provider with a dedicated adapter, that adapter is the only source of fundable offers; general catalogs supply metadata and identifiers.
+An offer is fundable only when a configured funding source covers its provider. Other offers remain reference-only for context and coverage. For a provider with a dedicated adapter, that adapter is the only source of fundable offers; general catalogs supply metadata and identifiers. A manual offer with an explicit `funding_source` is exempt from that suppression.
 
 ### Manual entries and benchmarks
 
@@ -107,7 +107,7 @@ Use `manual.models`, `manual.offers`, and `manual.scores` for subscriptions with
 | [OpenCode](https://opencode.ai) | Public model catalog, Go list prices, per-model plan allowances | OpenCode terms |
 | [Artificial Analysis](https://artificialanalysis.ai) | Headline Intelligence Index, specialist indices, speed | Attribution required |
 
-The Artificial Analysis free API paginates 200 models per page. cleverfit fetches every page. On 2026-12-08 that was 4 pages and 781 models, with 170 non-null headline Intelligence Index scores. The free tier's coding and agentic indices were null for all 781 models. cleverfit records those as missing and never as zero. The report includes this evidence in coverage.
+The Artificial Analysis free API paginates 200 models per page. cleverfit fetches every page. The live run on 2026-12-08 (UTC 2026-12-09) saw 4 pages and 782 models, with 171 non-null headline Intelligence Index scores. The free tier's coding and agentic indices were null for all 782 models. cleverfit records those as missing and never as zero. The report includes this evidence in coverage.
 
 ## Pricing and categories
 
@@ -129,7 +129,7 @@ The defaults were calibrated against the documented examples in a live run on 20
 | Workhorse | Score floor = median scored fundable paid offer; speed ≥ 40; effective blend ≤ $0.50/1M | DeepSeek V4.1 Flash 1017 placed in workhorse |
 | Almost-frontier | Score floor = max(frontier − 18, frontier × 0.70); speed ≥ 30; effective blend ≤ 12% of the frontier's published list blend | Kimi K3.1 Pro placed first |
 
-The live frontier was 65.00, the almost-frontier floor resolved to 47.00, and the ceiling to $0.1124 per 1M tokens. The report prints both the list-price basis and the frontier's effective price.
+The live frontier was 65.00. Its standard interactive, fundable offer had a published list blend of $1.8740 per 1M tokens, so the almost-frontier floor resolved to 47.00 and the ceiling to $0.2249. The report names the anchor offer and variant, prints both the list-price basis and the frontier's effective price, and never anchors a fundable frontier on a reference-only or batch offer.
 
 ## Testing
 

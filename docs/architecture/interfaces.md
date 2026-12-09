@@ -113,7 +113,7 @@ export interface SourceScore {
 - Keep source-specific parsing in the adapter; the core sees only normalized data.
 - A malformed record is a warning and is skipped; it does not crash the run.
 - Manual adapters read config and produce the same shapes with `provenance: "manual"`.
-- Paginate where the source paginates. The Artificial Analysis free API returns 200 models per page (four pages as of 2026-12-08); the adapter fetches every page and merges the results rather than assuming one page is the whole catalog. Four pages per refresh stays well inside the free tier's 100 requests per 24 hours. The live run on 2026-12-08 saw 781 models across four pages, 170 non-null headline Intelligence Index scores, and null coding and agentic indices for every model. The adapter records missing scores in coverage rather than inventing them.
+- Paginate where the source paginates. The Artificial Analysis free API returns 200 models per page (four pages as of 2026-12-08); the adapter fetches every page and merges the results rather than assuming one page is the whole catalog. Four pages per refresh stays well inside the free tier's 100 requests per 24 hours. The live run on 2026-12-08 (UTC 2026-12-09) saw 782 models across four pages, 171 non-null headline Intelligence Index scores, and null coding and agentic indices for every model. The adapter records missing scores in coverage rather than inventing them.
 - Canonical ids are compared case-insensitively for identity grouping; the preferred display id is preserved. Names are never fuzzy-matched.
 
 ## Configuration
@@ -312,7 +312,7 @@ aliases: {}
 - Cache-read fallback defaults to 10% of input; cache-write fallback defaults to input.
 - Workload shares must sum to 1 within tolerance.
 - Categories must reference known funding sources.
-- A provider with a dedicated adapter must name it in `authoritative_source`; general catalogs then supply metadata only, and duplicate fundable offers are refused.
+- A provider with a dedicated adapter must name it in `authoritative_source`; general catalogs then supply metadata only, and duplicate fundable offers are refused. A manual offer with an explicit `funding_source` is exempt from this suppression so it can add a model or price the dedicated API does not list.
 - A funding source without `authoritative_source` may fund offers from any enabled source whose provider it names.
 - A subscription with no plan price or no allowance is valid but its effective price is unavailable; the report says so.
 - API keys are never written to config. The config names the environment variable.

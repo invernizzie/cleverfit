@@ -135,10 +135,12 @@ export const openRouterAdapter: SourceAdapter = {
         warnings.add("missing-field", `model "${id}" has no usable prompt/completion price`, index);
         return;
       }
+      const variantMatch = id.match(/:([A-Za-z0-9_-]+)$/);
       offers.push({
         sourceNativeModelId: id,
         provider: "openrouter",
         providerName: "OpenRouter",
+        variant: variantMatch ? (variantMatch[1] ?? null) : null,
         price,
         allowance: null,
         constraints: {},

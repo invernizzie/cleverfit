@@ -176,7 +176,9 @@ output:
 # Manual offers and scores use the same normalized shapes as API sources. Use this
 # for subscriptions without a public API or local benchmark scores. Prices are USD
 # per 1M tokens; per-1K units are rejected. Set funding_source to a configured
-# funding source id, or leave it out and let provider coverage decide.
+# funding source id, or leave it out and let provider coverage decide. A manual
+# offer with an explicit funding_source is exempt from dedicated-adapter
+# suppression, so it can add a model or price the dedicated API does not list.
 manual:
   models: []
   # - id: example/model

@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 import type { CleverfitConfig } from "../config/types";
 import { ConfigError, RuntimeError } from "../core/errors";
 import type { MonthlyTokens, WorkloadProfile, WorkloadShares } from "../types";
+import { isSafeId } from "../util/text";
 
 export interface LocalProfileFile {
   schemaVersion?: number;
@@ -34,7 +35,16 @@ export function defaultProfileId(config: CleverfitConfig): string {
 }
 
 export function loadLocalProfile(dataDir: string, id: string): WorkloadProfile | null {
-  const path = resolve(dataDir, "profiles", `${id}.json`);
+  if (!isSafeId(id)) {
+    throw new ConfigError(
+      `Unsafe profile id "${id}"; profile ids must match ^[A-Za-z0-9][A-Za-z0-9._-]*$`,
+    );
+  }
+  const profilesRoot = resolve(dataDir, "profiles");
+  const path = resolve(profilesRoot, `${id}.json`);
+  if (!path.startsWith(`${profilesRoot}${sep}`)) {
+    throw new ConfigError(`Profile path escapes the profiles directory: ${path}`);
+  }
   if (!existsSync(path)) return null;
   let parsed: LocalProfileFile;
   try {
@@ -66,6 +76,11 @@ export function resolveProfile(
   envDefault?: string,
 ): WorkloadProfile {
   const id = requestedId ?? envDefault ?? defaultProfileId(config);
+  if (!isSafeId(id)) {
+    throw new ConfigError(
+      `Unsafe profile id "${id}"; profile ids must match ^[A-Za-z0-9][A-Za-z0-9._-]*$`,
+    );
+  }
   const local = loadLocalProfile(dataDir, id);
   if (local) return local;
   const workload = config.workloads[id];

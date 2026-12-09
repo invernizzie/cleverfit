@@ -242,9 +242,14 @@ export function effectivePrice(
     unavailableReason = unavailableReason ?? `no funding source was resolved for offer ${offer.id}`;
     effective = zeroEffective();
   } else if (fundingClass === "free") {
-    effective = zeroEffective();
-    monthlyEffectiveCost = 0;
-    notes.push("Free offer: no fee and no allowance; effective price is $0.");
+    effective = {
+      input: listInput,
+      output: listOutput,
+      cacheRead: listCacheRead,
+      cacheWrite: listCacheWrite,
+      blended: listBlended,
+    };
+    notes.push("Free offer: every explicit token class is zero; no fee and no allowance apply.");
   } else if (fundingClass === "payg") {
     const factor = 1 + funding.feePercent / 100;
     effective = {
@@ -309,6 +314,9 @@ export function effectivePrice(
       (tokens.outputTokens / 1_000_000) * listOutput +
       (tokens.cacheReadTokens / 1_000_000) * listCacheRead +
       (tokens.cacheWriteTokens / 1_000_000) * listCacheWrite;
+    if (fundingClass === "free") {
+      monthlyEffectiveCost = monthlyListCost;
+    }
     if (fundingClass === "payg") {
       monthlyEffectiveCost = monthlyListCost * (1 + (funding?.feePercent ?? 0) / 100);
     }

@@ -106,6 +106,17 @@ function paidScoredFloor(catalog: Catalog, views: Map<string, ScoreView>): numbe
   return median(values);
 }
 
+function offerVariant(offer: CatalogOffer): string | null {
+  if (offer.variant) return offer.variant;
+  const match = offer.id.match(/:([A-Za-z0-9_-]+)(?:\/|$)/);
+  return match ? (match[1] ?? null) : null;
+}
+
+function isBatchLike(offer: CatalogOffer): boolean {
+  const variant = offerVariant(offer)?.toLowerCase() ?? "";
+  return variant === "batch" || variant === "free";
+}
+
 function computeFrontier(
   config: CleverfitConfig,
   catalog: Catalog,
@@ -139,8 +150,12 @@ function computeFrontier(
     if (!view || view.score === null) continue;
     const offers = offersByModel.get(model.id) ?? [];
     if (offers.length === 0 && scope === "fundable") continue;
+    const fundable = offers.filter((offer) => offer.fundable);
+    const base = fundable.length > 0 ? fundable : offers;
+    const standard = base.filter((offer) => !isBatchLike(offer));
+    const anchorOffers = standard.length > 0 ? standard : base;
     let best: Row | null = null;
-    for (const offer of offers) {
+    for (const offer of anchorOffers) {
       const price = effectivePrice(offer, ctx, model.name);
       const listBlended = Number.isFinite(price.list.blended) ? price.list.blended : null;
       const effectiveBlended = price.available ? price.effective.blended : null;
@@ -182,7 +197,11 @@ function computeFrontier(
   let chosenOffer = top.offer;
   if (config.catalog.frontierPriceBasis === "effective") {
     let best: { offer: CatalogOffer; value: number } | null = null;
-    for (const offer of top.offers) {
+    const fundable = top.offers.filter((offer) => offer.fundable);
+    const base = fundable.length > 0 ? fundable : top.offers;
+    const standard = base.filter((offer) => !isBatchLike(offer));
+    const anchorOffers = standard.length > 0 ? standard : base;
+    for (const offer of anchorOffers) {
       const price = effectivePrice(offer, ctx, top.model.name);
       if (!price.available) continue;
       if (!best || price.effective.blended < best.value) {
@@ -208,6 +227,21 @@ function computeFrontier(
   }
   if (chosenOffer === null) {
     notes.push("The frontier has no fundable offer; it is a capability reference only.");
+  } else {
+    const variant = offerVariant(chosenOffer);
+    notes.push(
+      `Price anchor offer: ${chosenOffer.id}${variant ? ` (variant ${variant})` : " (standard interactive offer)"}.`,
+    );
+    if (!chosenOffer.fundable) {
+      notes.push(
+        "No fundable offer was available for this frontier; the anchor uses a reference-only offer.",
+      );
+    }
+    if (variant === "batch" || variant === "free") {
+      notes.push(
+        "No standard interactive fundable offer was available; the relative ceiling falls back to this variant.",
+      );
+    }
   }
   return {
     modelId: top.model.id,
@@ -220,6 +254,7 @@ function computeFrontier(
     effectiveBlended: effectiveBlended === null ? null : round(effectiveBlended, 8),
     offerId: chosenOffer?.id ?? null,
     fundingSourceId: chosenOffer?.fundingSourceId ?? null,
+    variant: chosenOffer ? offerVariant(chosenOffer) : null,
     fetchedAt: chosenOffer?.sourceFetchedAt ?? null,
     notes,
   };
@@ -245,9 +280,12 @@ function resolveCeiling(
     frontier?.listBlended === null && frontier?.effectiveBlended !== null
       ? " (frontier list price unavailable; subscription-effective basis used)"
       : "";
+  const anchor = frontier?.offerId
+    ? ` from ${frontier.offerId}${frontier.variant ? ` (variant ${frontier.variant})` : ""}`
+    : "";
   return {
     resolved: basis * ratio,
-    note: `Relative ceiling = frontier ${formatUsd(basis)}/1M × ${ratio} = ${formatUsd(basis * ratio)}/1M${usedFallback}.`,
+    note: `Relative ceiling = frontier ${formatUsd(basis)}/1M${anchor} × ${ratio} = ${formatUsd(basis * ratio)}/1M${usedFallback}.`,
   };
 }
 
@@ -694,6 +732,7 @@ export function evaluateCategories(
       closest: closestCandidates(excluded, 5),
       excludedCount: excluded.length,
       exclusions: exclusionList,
+      notes: categoryNotes,
     };
     results.push(result);
   }

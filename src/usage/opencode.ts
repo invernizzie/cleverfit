@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { errorMessage, RuntimeError } from "../core/errors";
+import { ConfigError, errorMessage, RuntimeError } from "../core/errors";
 import type { MonthlyTokens, WorkloadShares } from "../types";
-import { nowIso, round } from "../util/text";
+import { isSafeId, nowIso } from "../util/text";
 
 export interface UsageImportOptions {
   dbPath: string;
@@ -68,8 +68,45 @@ function monthOf(timestampMs: number): string {
   return new Date(timestampMs).toISOString().slice(0, 7);
 }
 
+/**
+ * Convert token totals into shares that sum exactly to one at 1e-6 precision.
+ * Uses the largest-remainder method after scaling to integer millionths.
+ */
+export function normalizeShares(values: number[]): WorkloadShares {
+  const total = values.reduce((sum, value) => sum + value, 0);
+  if (!Number.isFinite(total) || total <= 0) {
+    return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  }
+  const scale = 1_000_000;
+  const scaled = values.map((value) => Math.floor((value / total) * scale));
+  const fractions = values.map((value, index) => ({
+    index,
+    fraction: (value / total) * scale - (scaled[index] ?? 0),
+  }));
+  let remainder = scale - scaled.reduce((sum, value) => sum + value, 0);
+  fractions.sort((a, b) => b.fraction - a.fraction || a.index - b.index);
+  let cursor = 0;
+  while (remainder > 0) {
+    const target = fractions[cursor % fractions.length];
+    if (target) scaled[target.index] = (scaled[target.index] ?? 0) + 1;
+    remainder -= 1;
+    cursor += 1;
+  }
+  return {
+    input: (scaled[0] ?? 0) / scale,
+    output: (scaled[1] ?? 0) / scale,
+    cacheRead: (scaled[2] ?? 0) / scale,
+    cacheWrite: (scaled[3] ?? 0) / scale,
+  };
+}
+
 /** Read only aggregate session token columns. Message and part tables are never queried. */
 export function importOpenCodeUsage(options: UsageImportOptions): UsageImportResult {
+  if (!isSafeId(options.profileId)) {
+    throw new ConfigError(
+      `Unsafe profile id "${options.profileId}"; profile ids must match ^[A-Za-z0-9][A-Za-z0-9._-]*$`,
+    );
+  }
   if (!existsSync(options.dbPath)) {
     throw new RuntimeError(
       `OpenCode database not found at ${options.dbPath}; pass --db <path> or run from a machine with OpenCode installed.`,
@@ -159,12 +196,7 @@ export function importOpenCodeUsage(options: UsageImportOptions): UsageImportRes
       `No OpenCode usage found in the ${days}-day window ending ${now.toISOString()}. Nothing was written.`,
     );
   }
-  const shares: WorkloadShares = {
-    input: round(inputTokens / total, 6),
-    output: round(outputTokens / total, 6),
-    cacheRead: round(cacheReadTokens / total, 6),
-    cacheWrite: round(cacheWriteTokens / total, 6),
-  };
+  const shares = normalizeShares([inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens]);
   const monthly: MonthlyTokens = {
     inputTokens,
     outputTokens,

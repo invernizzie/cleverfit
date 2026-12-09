@@ -20,9 +20,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixture tests for every source, pricing and category unit tests, a golden report, CLI integration tests, privacy checks, and optional live contract tests.
 - CI workflow for install, typecheck, lint, tests, and build with no network dependence.
 
+### Fixed
+
+- Free funding now requires every explicit token class to be zero; cache-paid offers are priced through their actual funding path and flagged as estimates.
+- Negative context-tier prices, manual cache prices, and cache fallbacks are rejected at config load and in catalog validation.
+- Usage import normalizes rounded shares to sum exactly to one and round-trips through the profile loader.
+- Report cells and headings escape HTML and Markdown, terminal output strips ANSI/OSC control sequences, and source error bodies are sanitized.
+- Source and profile ids are validated and snapshot/profile/latest pointers are contained to their data roots.
+- Catalog warnings and invalid-price offers appear in coverage and check diagnostics.
+- Explicitly funded manual offers are exempt from dedicated-adapter suppression.
+- The frontier price anchor uses a fundable standard interactive offer, names its variant, and never uses a reference-only or batch offer by default.
+- Alias cycles are rejected with the offending keys; self-maps are ignored.
+- Diff output tracks placements per category, reports new category membership as a new placement, and emits only real moves.
+- A successful empty source response exits 0 with an explicit warning; manual data counts as usable.
+- A missing explicit `--config` path is a config error naming the path.
+
 ### Notes
 
-- The Artificial Analysis free tier returned null coding and agentic indices for all 781 models across four pages on 2026-12-08. Missing scores are recorded, not zero.
+- The Artificial Analysis free tier returned null coding and agentic indices for all 782 models across four pages on 2026-12-08 (UTC 2026-12-09). Missing scores are recorded, not zero.
 - Default thresholds were calibrated against the documented examples; see `README.md` and `docs/architecture/category-model.md`.
 - The package is not published to npm in this release.
 

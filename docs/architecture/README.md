@@ -120,7 +120,7 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 - Optional live contract tests behind `CLEVERFIT_LIVE=1`; never required in CI.
 - CI runs typecheck, lint, unit tests, integration tests, and a production build with no network.
 
-The live verification on 2026-12-08 exercised all four Artificial Analysis pages (781 models). The free tier returned null coding and agentic indices for every model; the report records that as missing coverage. The same run calibrated the default almost-frontier thresholds against the documented examples.
+The live verification on 2026-12-08 (UTC 2026-12-09) exercised all four Artificial Analysis pages (782 models, 171 non-null headline scores). The free tier returned null coding and agentic indices for every model; the report records that as missing coverage. The same run calibrated the default almost-frontier thresholds against the documented examples.
 
 ## Reading guide
 

@@ -131,9 +131,10 @@ export async function buildFixtureReport(
   config: CleverfitConfig = testConfig(),
   dataDir = tempDir("report"),
   generatedAt = "2026-01-02T00:00:00Z",
+  secrets: Record<string, string> = {},
 ) {
   installAllFixtures(dataDir);
-  const loaded = loadedFor(config, dataDir);
+  const loaded = loadedFor(config, dataDir, { secrets });
   const clock = fixedClock(generatedAt);
   await refreshSources({ loaded, offline: true, clock });
   const result = await generateReport({ loaded, clock, noDiff: true });

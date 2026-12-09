@@ -88,6 +88,8 @@ export interface SourceModel {
 export interface SourceOffer {
   sourceNativeModelId: string;
   provider: string;
+  /** Source variant (for example batch or free) when the source exposes one. */
+  variant?: string | null;
   providerName?: string;
   fundingSourceId?: string | null;
   price: PriceSchedule;
@@ -176,6 +178,7 @@ export interface CatalogOffer {
   allowance: Allowance | null;
   constraints: OfferConstraints;
   provenance: Provenance;
+  variant?: string | null;
   notes?: string[];
 }
 
@@ -209,12 +212,21 @@ export interface UnresolvedModel {
   candidates: FuzzyCandidate[];
 }
 
+export interface ExcludedOffer {
+  sourceId: string;
+  offerId: string;
+  modelId: string;
+  provider: string;
+  reason: string;
+}
+
 export interface Catalog {
   schemaVersion: 1;
   generatedAt: string;
   sources: SourceStatus[];
   models: CatalogModel[];
   offers: CatalogOffer[];
+  excludedOffers: ExcludedOffer[];
   scores: CatalogScore[];
   unresolved: UnresolvedModel[];
   unmatchedBenchmarks: Array<{
@@ -229,6 +241,7 @@ export interface Catalog {
     offers: number;
     fundableOffers: number;
     referenceOnlyOffers: number;
+    excludedOffers: number;
     scores: number;
     unresolved: number;
     unscoredModels: number;
@@ -352,6 +365,7 @@ export interface Frontier {
   effectiveBlended: number | null;
   offerId: string | null;
   fundingSourceId: string | null;
+  variant: string | null;
   fetchedAt: string | null;
   notes: string[];
 }
@@ -422,6 +436,7 @@ export interface CategoryResult {
   closest: ClosestCandidate[];
   excludedCount: number;
   exclusions: CategoryExclusion[];
+  notes: string[];
 }
 
 export interface CalibrationRow {
@@ -476,6 +491,15 @@ export interface ReportDiff {
   sourceChanges: DiffSourceChange[];
 }
 
+export interface CoverageExclusion {
+  modelId: string;
+  modelName: string;
+  offerId: string;
+  provider: string;
+  fundingClass: FundingType | null;
+  reason: string;
+}
+
 export interface CoverageReport {
   unmatchedModels: UnresolvedModel[];
   unscoredModels: Array<{ modelId: string; modelName: string; hasFundableOffer: boolean }>;
@@ -488,7 +512,7 @@ export interface CoverageReport {
     tokenClass: "cacheRead" | "cacheWrite";
     fallback: string;
   }>;
-  excludedOffers: CategoryExclusion[];
+  excludedOffers: CoverageExclusion[];
   referenceOnlyOffers: Array<{
     provider: string;
     modelId: string;
@@ -501,6 +525,7 @@ export interface CoverageReport {
     slug: string | null;
     scoreName: string;
   }>;
+  warnings: SourceWarning[];
   counts: Record<string, number>;
   notes: string[];
 }

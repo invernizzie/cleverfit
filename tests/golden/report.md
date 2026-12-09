@@ -19,9 +19,9 @@ Generated 2026-01-02T00:00:00Z · cleverfit 0.1.0 · catalog schema 1 · profile
 - Workload mix: 10.0% input, 2.0% output, 87.0% cache read, 1.0% cache write.
 - Context p95 assumption: 120,000 tokens.
 - Monthly example volume: 10,000,000 input, 2,000,000 output, 87,000,000 cache read, 1,000,000 cache write tokens.
-- The monthly volume is a documented example, not a claim about any person's usage. Run `cleverfit usage import --opencode` and `cleverfit report --profile <id>` to use local aggregates.
-- Generic example volume, not a claim about any person's usage.
-- Run `cleverfit usage import --opencode` to derive a local profile.
+- The monthly volume is a documented example, not a claim about any person&#39;s usage. Run \`cleverfit usage import --opencode\` and \`cleverfit report --profile &lt;id&gt;\` to use local aggregates.
+- Generic example volume, not a claim about any person&#39;s usage.
+- Run \`cleverfit usage import --opencode\` to derive a local profile.
 
 - Score name: `artificial_analysis_intelligence_index`; frontier scope: `fundable`; frontier price basis: `list`.
 - Output is deterministic for the same catalog and configuration apart from timestamps and paths.
@@ -39,9 +39,9 @@ Thresholds: score floor none (none); speed floor 0; context minimum none; rate l
 **Recommended pick:** Free Model — $0.0000/1M effective blended.
 
 Evidence:
-- Score 20.00 (artificial_analysis_intelligence_index) from artificial-analysis, fetched 2026-01-02.
+- Score 20.00 (artificial\_analysis\_intelligence\_index) from artificial-analysis, fetched 2026-01-02.
 - Speed 50.0 output tokens/s.
-- List blended $0.0000/1M; effective blended $0.0000/1M via free funding "free".
+- List blended $0.0000/1M; effective blended $0.0000/1M via free funding &quot;free&quot;.
 - Estimated cacheWrite price: cache writes costed at the input price; actual may be higher.
 - Offer source modelsdev, fetched 2026-01-02.
 
@@ -58,10 +58,10 @@ Thresholds: score floor 40.00 (median_fundable_paid); speed floor 40; context mi
 **Recommended pick:** Go Model — $0.0031/1M effective blended.
 
 Evidence:
-- Score 45.00 (artificial_analysis_intelligence_index) from artificial-analysis, fetched 2026-01-02.
+- Score 45.00 (artificial\_analysis\_intelligence\_index) from artificial-analysis, fetched 2026-01-02.
 - Speed 80.0 output tokens/s.
-- List blended $0.0311/1M; effective blended $0.0031/1M via subscription funding "go".
-- Plan outlay $10.00/month; allocated rate uses allowance $100.00/month on plan "go".
+- List blended $0.0311/1M; effective blended $0.0031/1M via subscription funding &quot;go&quot;.
+- Plan outlay $10.00/month; allocated rate uses allowance $100.00/month on plan &quot;go&quot;.
 - Exclusive-use allowance consumption 3.1% if this were the only paid model; allowance is shared across models.
 - Estimated cacheWrite price: cache writes costed at the input price; actual may be higher.
 - Offer source opencode-go, fetched 2026-01-02.
@@ -70,6 +70,8 @@ Alternatives from other funding classes:
 - **payg**: Go Model — score 45.00, $0.0584/1M effective blended.
 
 > Subscription accounting: plan outlay $10.00/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and alternatives are not summed into a portfolio.
+
+- Score floor derived as the median of 40.00 from scored fundable paid offers.
 
 5 offer(s) were excluded from this category; see coverage for the recorded reasons (showing up to 25).
 
@@ -86,26 +88,30 @@ Thresholds: score floor 31.50 (frontier_delta); speed floor 30; context minimum 
 **Recommended pick:** Go Model — $0.0031/1M effective blended.
 
 Evidence:
-- Score 45.00 (artificial_analysis_intelligence_index) from artificial-analysis, fetched 2026-01-02.
+- Score 45.00 (artificial\_analysis\_intelligence\_index) from artificial-analysis, fetched 2026-01-02.
 - Speed 80.0 output tokens/s.
-- List blended $0.0311/1M; effective blended $0.0031/1M via subscription funding "go".
-- Plan outlay $10.00/month; allocated rate uses allowance $100.00/month on plan "go".
+- List blended $0.0311/1M; effective blended $0.0031/1M via subscription funding &quot;go&quot;.
+- Plan outlay $10.00/month; allocated rate uses allowance $100.00/month on plan &quot;go&quot;.
 - Exclusive-use allowance consumption 3.1% if this were the only paid model; allowance is shared across models.
 - Estimated cacheWrite price: cache writes costed at the input price; actual may be higher.
 - Offer source opencode-go, fetched 2026-01-02.
 
 > Subscription accounting: plan outlay $10.00/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and alternatives are not summed into a portfolio.
 
+- Score floor = max(frontier 45.00 − 18, frontier × 0.7) = 31.50.
+- Relative ceiling = frontier $0.0311/1M from opencode-go/go-model/go × 0.12 = $0.0037/1M.
+
 6 offer(s) were excluded from this category; see coverage for the recorded reasons (showing up to 25).
 
 ## Frontier and calibration
 
-| Frontier | Score | Speed | Scope | List blend | Effective blend | Basis | Funding | Fetched |
-|---|---:|---:|---|---:|---:|---|---|---|
-| Go Model<br><code>acme/go-model</code> | 45.00 | 80.0 | fundable | $0.0311 | $0.0031 | list | go | 2026-01-02T00:00:00Z |
+| Frontier | Score | Speed | Scope | List blend | Effective blend | Basis | Offer | Variant | Funding | Fetched |
+|---|---:|---:|---|---:|---:|---|---|---|---|---|
+| Go Model<br><code>acme/go-model</code> | 45.00 | 80.0 | fundable | $0.0311 | $0.0031 | list | opencode-go/go-model/go | standard | go | 2026-01-02T00:00:00Z |
 
 - Scope: fundable models only.
 - Price basis: published list price.
+- Price anchor offer: opencode-go/go-model/go (standard interactive offer).
 
 | Category | Score floor | Score rule | Speed floor | Context min | Price ceiling | Max results |
 |---|---:|---|---:|---:|---:|---:|
@@ -142,10 +148,17 @@ No diff: diff disabled with --no-diff.
 
 - Coverage is scoped to 7 models and 11 offers; 7 offers are fundable and 4 are reference-only.
 - Reference-only offers never enter category ranking; they remain in the catalog for context and future funding configuration.
-- agentic index was null for all 4 models across 2 page(s) on 2026-01-02; recorded as missing, not zero
-- coding index was null for all 4 models across 2 page(s) on 2026-01-02; recorded as missing, not zero
-- 2 fundable model(s) have no artificial_analysis_intelligence_index score; they are excluded from scored categories and sort after scored models in categories without a score criterion.
+- artificial-analysis: agentic index was null for all 4 models across 2 page(s) on 2026-01-02; recorded as missing, not zero
+- artificial-analysis: coding index was null for all 4 models across 2 page(s) on 2026-01-02; recorded as missing, not zero
+- 2 fundable model(s) have no artificial\_analysis\_intelligence\_index score; they are excluded from scored categories and sort after scored models in categories without a score criterion.
 - Fundable providers: opencode, opencode-go, openrouter (3).
+
+### Catalog and source warnings
+
+| Source | Kind | Detail |
+|---|---|---|
+| artificial-analysis | null-index | agentic index was null for all 4 models across 2 page(s) on 2026-01-02; recorded as missing, not zero |
+| artificial-analysis | null-index | coding index was null for all 4 models across 2 page(s) on 2026-01-02; recorded as missing, not zero |
 
 ### Unscored fundable models
 
@@ -175,22 +188,22 @@ No diff: diff disabled with --no-diff.
 | Free Model<br><code>acme/free-model</code> | opencode/opencode/free-model/free | free | score 20.00 is below the category floor 40.00 |
 | Free Model<br><code>acme/free-model</code> | openrouter/acme/free-model:free/free | free | score 20.00 is below the category floor 31.50 |
 | Free Model<br><code>acme/free-model</code> | openrouter/acme/free-model:free/free | free | score 20.00 is below the category floor 40.00 |
-| Go Free<br><code>acme/go-free</code> | opencode-go/go-free/go | subscription | no artificial_analysis_intelligence_index score; category floor is 31.50 |
-| Go Free<br><code>acme/go-free</code> | opencode-go/go-free/go | subscription | no artificial_analysis_intelligence_index score; category floor is 40.00 |
+| Go Free<br><code>acme/go-free</code> | opencode-go/go-free/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 31.50 |
+| Go Free<br><code>acme/go-free</code> | opencode-go/go-free/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 40.00 |
 | Go Model<br><code>acme/go-model</code> | openrouter/acme/go-model/openrouter | payg | effective blended $0.0584/1M is above the ceiling $0.0037/1M |
 | Acme: OpenRouter Only<br><code>acme/or-only</code> | openrouter/acme/or-only/openrouter | payg | effective blended $0.0877/1M is above the ceiling $0.0037/1M |
 | Acme: OpenRouter Only<br><code>acme/or-only</code> | openrouter/acme/or-only/openrouter | payg | score 35.00 is below the category floor 40.00 |
-| Tier Model<br><code>acme/tier-model</code> | opencode-go/tier-model/go | subscription | no artificial_analysis_intelligence_index score; category floor is 31.50 |
-| Tier Model<br><code>acme/tier-model</code> | opencode-go/tier-model/go | subscription | no artificial_analysis_intelligence_index score; category floor is 40.00 |
+| Tier Model<br><code>acme/tier-model</code> | opencode-go/tier-model/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 31.50 |
+| Tier Model<br><code>acme/tier-model</code> | opencode-go/tier-model/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 40.00 |
 
 ### Reference-only offers
 
 | Provider | Offer | Reason |
 |---|---|---|
-| opencode-go | opencode-go/opencode-go/go-model/reference | dedicated adapter "opencode-go" is authoritative for provider "opencode-go" |
+| opencode-go | opencode-go/opencode-go/go-model/reference | dedicated adapter &quot;opencode-go&quot; is authoritative for provider &quot;opencode-go&quot; |
 | opencode | opencode/opencode/paid-model/reference | offer is not eligible for its configured funding path |
-| openrouter | openrouter/openrouter/acme/go-model/reference | dedicated adapter "openrouter" is authoritative for provider "openrouter" |
-| other | other/other/unfunded/reference | no configured funding source covers provider "other" |
+| openrouter | openrouter/openrouter/acme/go-model/reference | dedicated adapter &quot;openrouter&quot; is authoritative for provider &quot;openrouter&quot; |
+| other | other/other/unfunded/reference | no configured funding source covers provider &quot;other&quot; |
 
 ## Methodology
 

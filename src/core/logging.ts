@@ -1,3 +1,5 @@
+import { stripControlSequences } from "../util/text";
+
 export type LogLevel = "error" | "warn" | "info" | "debug";
 
 const LEVEL_ORDER: Record<LogLevel, number> = {
@@ -26,7 +28,7 @@ export function redact(text: string, secrets: Iterable<string> = []): string {
     "$1[redacted]",
   );
   result = result.replace(/([?&](?:api[-_]?key|key|token)=)[^&\s]+/gi, "$1[redacted]");
-  return result;
+  return stripControlSequences(result);
 }
 
 export class Logger {

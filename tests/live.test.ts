@@ -62,8 +62,9 @@ liveDescribe("live source contracts (CLEVERFIT_LIVE=1)", () => {
   test("Artificial Analysis paginates four pages and records null coding/agentic indices", async () => {
     const apiKey = process.env.AA_API_KEY;
     if (!apiKey) {
-      console.warn("AA_API_KEY is not set; skipping the live Artificial Analysis contract test");
-      return;
+      throw new Error(
+        "CLEVERFIT_LIVE=1 requires AA_API_KEY for the live Artificial Analysis contract test",
+      );
     }
     const adapter = artificialAnalysisAdapter;
     const snapshot = await adapter.fetch(

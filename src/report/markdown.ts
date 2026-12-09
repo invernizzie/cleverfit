@@ -10,7 +10,7 @@ import type {
   SourceStatus,
   WorkloadProfile,
 } from "../types";
-import { formatNumber, formatPercent, formatUsd } from "../util/text";
+import { formatNumber, formatPercent, formatUsd, markdownInline } from "../util/text";
 
 export interface MarkdownInput {
   recommendations: Recommendations;
@@ -22,7 +22,7 @@ export interface MarkdownInput {
 
 function cell(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === "") return "—";
-  return String(value).replaceAll("|", "\\|").replace(/\r?\n/g, " ").trim();
+  return markdownInline(String(value)).trim();
 }
 
 function sourceStatusCell(source: SourceStatus): string {
@@ -88,7 +88,7 @@ function categorySection(
   evaluation: CategoryEvaluation,
 ): string[] {
   const lines: string[] = [];
-  lines.push(`## ${category.name} — ${category.intendedUse}`);
+  lines.push(`## ${markdownInline(category.name)} — ${markdownInline(category.intendedUse)}`);
   lines.push("");
   lines.push(
     `Funding order: ${category.fundingOrder.map((value) => `\`${value}\``).join(" → ")} · Selection: \`${category.selection}\` · Qualifying: ${category.qualifyingCount} · Selected class: ${category.selectedFundingClass ? `**${category.selectedFundingClass}**` : "**none**"}`,
@@ -124,11 +124,11 @@ function categorySection(
   const pick = category.ranked[0];
   if (pick) {
     lines.push(
-      `**Recommended pick:** ${pick.modelName} — ${formatUsd(pick.price.effective.blended)}/1M effective blended.`,
+      `**Recommended pick:** ${markdownInline(pick.modelName)} — ${formatUsd(pick.price.effective.blended)}/1M effective blended.`,
     );
     lines.push("");
     lines.push("Evidence:");
-    for (const evidence of pick.evidence) lines.push(`- ${evidence}`);
+    for (const evidence of pick.evidence) lines.push(`- ${markdownInline(evidence)}`);
     lines.push("");
   }
   if (category.alternatives.length > 0) {
@@ -136,7 +136,7 @@ function categorySection(
     for (const alternative of category.alternatives) {
       const entry = alternative.entry;
       lines.push(
-        `- **${alternative.fundingClass}**: ${entry.modelName} — score ${entry.score === null ? "unscored" : entry.score.toFixed(2)}, ${formatUsd(entry.price.effective.blended)}/1M effective blended${entry.allowanceConsumption === null ? "" : `, ${(entry.allowanceConsumption * 100).toFixed(1)}% exclusive-use allowance`}.`,
+        `- **${alternative.fundingClass}**: ${markdownInline(entry.modelName)} — score ${entry.score === null ? "unscored" : entry.score.toFixed(2)}, ${formatUsd(entry.price.effective.blended)}/1M effective blended${entry.allowanceConsumption === null ? "" : `, ${(entry.allowanceConsumption * 100).toFixed(1)}% exclusive-use allowance`}.`,
       );
     }
     lines.push("");
@@ -147,6 +147,10 @@ function categorySection(
     );
     lines.push("");
   }
+  for (const note of category.notes) {
+    lines.push(`- ${markdownInline(note)}`);
+  }
+  if (category.notes.length > 0) lines.push("");
   if (category.excludedCount > 0) {
     lines.push(
       `${category.excludedCount} offer(s) were excluded from this category; see coverage for the recorded reasons (showing up to ${config.coverage.maxItemsPerSection}).`,
@@ -167,14 +171,14 @@ function frontierSection(evaluation: CategoryEvaluation, config: CleverfitConfig
     lines.push("No frontier model could be determined from the current catalog.");
   } else {
     lines.push(
-      "| Frontier | Score | Speed | Scope | List blend | Effective blend | Basis | Funding | Fetched |",
+      "| Frontier | Score | Speed | Scope | List blend | Effective blend | Basis | Offer | Variant | Funding | Fetched |",
     );
-    lines.push("|---|---:|---:|---|---:|---:|---|---|---|");
+    lines.push("|---|---:|---:|---|---:|---:|---|---|---|---|---|");
     lines.push(
-      `| ${cell(frontier.modelName)}<br><code>${cell(frontier.modelId)}</code> | ${frontier.score.toFixed(2)} | ${frontier.speed === null ? "—" : frontier.speed.toFixed(1)} | ${frontier.scope} | ${formatUsd(frontier.listBlended)} | ${formatUsd(frontier.effectiveBlended)} | ${frontier.priceBasis} | ${cell(frontier.fundingSourceId ?? "—")} | ${cell(frontier.fetchedAt ?? "—")} |`,
+      `| ${cell(frontier.modelName)}<br><code>${cell(frontier.modelId)}</code> | ${frontier.score.toFixed(2)} | ${frontier.speed === null ? "—" : frontier.speed.toFixed(1)} | ${frontier.scope} | ${formatUsd(frontier.listBlended)} | ${formatUsd(frontier.effectiveBlended)} | ${frontier.priceBasis} | ${cell(frontier.offerId ?? "—")} | ${cell(frontier.variant ?? "standard")} | ${cell(frontier.fundingSourceId ?? "—")} | ${cell(frontier.fetchedAt ?? "—")} |`,
     );
     lines.push("");
-    for (const note of frontier.notes) lines.push(`- ${note}`);
+    for (const note of frontier.notes) lines.push(`- ${markdownInline(note)}`);
     lines.push("");
   }
 
@@ -203,7 +207,7 @@ function frontierSection(evaluation: CategoryEvaluation, config: CleverfitConfig
     }
   }
   lines.push("");
-  for (const note of evaluation.calibration.notes) lines.push(`- ${note}`);
+  for (const note of evaluation.calibration.notes) lines.push(`- ${markdownInline(note)}`);
   if (evaluation.calibration.notes.length > 0) lines.push("");
   if (frontier?.priceBasis === "list") {
     lines.push(
@@ -270,7 +274,7 @@ function diffSection(diff: ReportDiff): string[] {
   }
   if (diff.frontierChange) {
     lines.push(
-      `**Frontier:** ${diff.frontierChange.detail}: ${diff.frontierChange.from ?? "—"} → ${diff.frontierChange.to ?? "—"}.`,
+      `**Frontier:** ${markdownInline(diff.frontierChange.detail)}: ${markdownInline(String(diff.frontierChange.from ?? "—"))} → ${markdownInline(String(diff.frontierChange.to ?? "—"))}.`,
     );
     lines.push("");
   }
@@ -317,13 +321,25 @@ function coverageSection(coverage: CoverageReport, config: CleverfitConfig): str
   lines.push(`| Unmatched benchmark rows | ${coverage.counts.unmatchedBenchmarks ?? 0} |`);
   lines.push("");
   if (coverage.notes.length > 0) {
-    for (const note of coverage.notes) lines.push(`- ${note}`);
+    for (const note of coverage.notes) lines.push(`- ${markdownInline(note)}`);
     lines.push("");
   }
   const capNote = (shown: number, total: number) =>
     shown < total
       ? `Showing ${shown} of ${total} (configured cap ${config.coverage.maxItemsPerSection}).`
       : "";
+  if (coverage.warnings.length > 0) {
+    lines.push("### Catalog and source warnings");
+    lines.push("");
+    lines.push(capNote(coverage.warnings.length, coverage.counts.catalogWarnings ?? 0));
+    lines.push("");
+    lines.push("| Source | Kind | Detail |");
+    lines.push("|---|---|---|");
+    for (const warning of coverage.warnings) {
+      lines.push(`| ${cell(warning.sourceId)} | ${cell(warning.kind)} | ${cell(warning.detail)} |`);
+    }
+    lines.push("");
+  }
   if (coverage.unmatchedModels.length > 0) {
     lines.push("### Unmatched models");
     lines.push("");
@@ -378,7 +394,7 @@ function coverageSection(coverage: CoverageReport, config: CleverfitConfig): str
     lines.push("|---|---|---|---|");
     for (const exclusion of coverage.excludedOffers) {
       lines.push(
-        `| ${cell(exclusion.modelName)}<br><code>${cell(exclusion.modelId)}</code> | ${cell(exclusion.offerId)} | ${cell(exclusion.fundingClass)} | ${cell(exclusion.reason)} |`,
+        `| ${cell(exclusion.modelName)}<br><code>${cell(exclusion.modelId)}</code> | ${cell(exclusion.offerId)} | ${cell(exclusion.fundingClass ?? "invalid")} | ${cell(exclusion.reason)} |`,
       );
     }
     lines.push("");
@@ -515,7 +531,7 @@ export function renderMarkdown(input: MarkdownInput): string {
   lines.push("");
   lines.push("## Run assumptions");
   lines.push("");
-  for (const line of profileAssumptions(profile)) lines.push(`- ${line}`);
+  for (const line of profileAssumptions(profile)) lines.push(`- ${markdownInline(line)}`);
   lines.push("");
   lines.push(
     `- Score name: \`${config.catalog.scoreName}\`; frontier scope: \`${config.catalog.frontierScope}\`; frontier price basis: \`${config.catalog.frontierPriceBasis}\`.`,
@@ -547,5 +563,5 @@ export function renderDiffMarkdown(diff: ReportDiff): string {
 }
 
 export function formatEntrySummary(entry: CategoryEntry): string {
-  return `${entry.modelName} — score ${entry.score === null ? "unscored" : entry.score.toFixed(2)}, ${formatUsd(entry.price.effective.blended)}/1M, ${formatNumber(entry.speed, 1)} tokens/s, ${formatPercent(entry.allowanceConsumption)} allowance`;
+  return `${markdownInline(entry.modelName)} — score ${entry.score === null ? "unscored" : entry.score.toFixed(2)}, ${formatUsd(entry.price.effective.blended)}/1M, ${formatNumber(entry.speed, 1)} tokens/s, ${formatPercent(entry.allowanceConsumption)} allowance`;
 }

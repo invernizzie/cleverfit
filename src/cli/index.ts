@@ -15,7 +15,7 @@ import { SnapshotStore } from "../snapshot/store";
 import { getAdapter, validateSourceKinds } from "../sources/registry";
 import type { FetchContext, NormalizeContext } from "../sources/types";
 import { importOpenCodeUsage } from "../usage/opencode";
-import { sleep as defaultSleep } from "../util/text";
+import { sleep as defaultSleep, terminalSafe } from "../util/text";
 import { VERSION } from "../version";
 import { type CliArgs, parseArgs } from "./args";
 import { helpFor } from "./help";
@@ -91,7 +91,7 @@ async function runRefresh(args: CliArgs, loaded: LoadedConfig): Promise<number> 
     );
     for (const status of result.statuses) {
       process.stdout.write(
-        `  ${status.sourceId}: ${status.status}${status.error ? ` (${redact(status.error, Object.values(loaded.secrets))})` : ""}\n`,
+        `  ${status.sourceId}: ${status.status}${status.error ? ` (${terminalSafe(redact(status.error, Object.values(loaded.secrets)))})` : ""}\n`,
       );
     }
     if (result.wroteSnapshots.length > 0) {
@@ -162,7 +162,7 @@ async function runReport(args: CliArgs, loaded: LoadedConfig): Promise<number> {
     for (const pick of picks) {
       process.stdout.write(
         pick.pick
-          ? `  ${pick.name}: ${pick.pick.modelName} (score ${pick.pick.score?.toFixed(2) ?? "unscored"}, $${pick.pick.effectiveBlendedUsdPer1m.toFixed(4)}/1M)\n`
+          ? `  ${terminalSafe(pick.name)}: ${terminalSafe(pick.pick.modelName)} (score ${pick.pick.score?.toFixed(2) ?? "unscored"}, $${pick.pick.effectiveBlendedUsdPer1m.toFixed(4)}/1M)\n`
           : `  ${pick.name}: no qualifying model\n`,
       );
     }
@@ -181,7 +181,7 @@ async function runCheck(args: CliArgs, loaded: LoadedConfig): Promise<number> {
   if (args.json) {
     jsonPrint({ ...result, ok: result.ok });
   } else {
-    process.stdout.write(renderCheckHuman(result));
+    process.stdout.write(terminalSafe(renderCheckHuman(result)));
   }
   return result.exitCode;
 }
@@ -354,9 +354,11 @@ async function dispatch(args: CliArgs): Promise<number> {
   if (!["refresh", "report", "check", "usage", "sources"].includes(args.command)) {
     throw new UsageError(`Unknown command "${args.command}". Run \`cleverfit --help\`.`);
   }
+  const explicitConfigPath = args.configPath ?? process.env.CLEVERFIT_CONFIG ?? null;
   const loaded = loadConfig({
     configPath: args.configPath,
     dataDir: args.dataDir,
+    requireFile: explicitConfigPath !== null,
   });
   const logger = loggerFor(args, loaded);
   for (const warning of loaded.warnings) logger.warn(warning);
@@ -391,7 +393,7 @@ async function main(): Promise<number> {
     if (args?.json) {
       jsonPrint({ ok: false, error: { code, message } });
     } else {
-      process.stderr.write(`cleverfit: ${message}\n`);
+      process.stderr.write(`cleverfit: ${terminalSafe(message)}\n`);
       if (args?.verbose && error instanceof Error && error.stack) {
         process.stderr.write(`${error.stack}\n`);
       }

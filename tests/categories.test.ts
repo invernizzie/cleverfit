@@ -65,6 +65,7 @@ function catalog(models: CatalogModel[], offers: CatalogOffer[], scores: Catalog
     sources: [],
     models,
     offers,
+    excludedOffers: [],
     scores,
     unresolved: [],
     unmatchedBenchmarks: [],
@@ -74,6 +75,7 @@ function catalog(models: CatalogModel[], offers: CatalogOffer[], scores: Catalog
       offers: offers.length,
       fundableOffers: offers.filter((item) => item.fundable).length,
       referenceOnlyOffers: offers.filter((item) => !item.fundable).length,
+      excludedOffers: 0,
       scores: scores.length,
       unresolved: 0,
       unscoredModels: 0,
@@ -319,6 +321,61 @@ describe("category ordering and tie-breaks", () => {
     );
     const result = evaluateCategories(config, fixture, profileFor(config));
     expect(result.categories[0]?.ranked[0]?.modelId).toBe("acme/b");
+  });
+
+  test("score ties use price, then speed, then model id", () => {
+    const config = testConfig((value) => {
+      value.categories = [
+        {
+          id: "workhorse",
+          name: "Workhorse",
+          intendedUse: "test",
+          funding: ["payg"],
+          selection: "best_score",
+          maxResults: 10,
+          minScore: 0,
+          minSpeed: 0,
+          minContext: null,
+          minRateLimitRpm: null,
+          features: [],
+          excludeTraining: false,
+          requireZdr: false,
+          deniedRegions: [],
+          scoreDelta: null,
+          scoreFraction: null,
+          costCeiling: null,
+        },
+      ];
+      value.calibration.examples = {};
+    });
+    const base = {
+      currency: "USD" as const,
+      unit: "per_1m_tokens" as const,
+      cacheRead: 0,
+      cacheWrite: 0,
+    };
+    const fixture = catalog(
+      [model("acme/a", "A"), model("acme/b", "B"), model("acme/c", "C"), model("acme/d", "D")],
+      [
+        offer("payg/a", "acme/a", { price: { ...base, input: 0.1, output: 0.2 } }),
+        offer("payg/b", "acme/b", { price: { ...base, input: 0.2, output: 0.4 } }),
+        offer("payg/c", "acme/c", { price: { ...base, input: 0.1, output: 0.2 } }),
+        offer("payg/d", "acme/d", { price: { ...base, input: 0.1, output: 0.2 } }),
+      ],
+      [
+        score("acme/a", 50, 50),
+        score("acme/b", 50, 100),
+        score("acme/c", 50, 100),
+        score("acme/d", 50, 100),
+      ],
+    );
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    expect(result.categories[0]?.ranked.map((entry) => entry.modelId)).toEqual([
+      "acme/c",
+      "acme/d",
+      "acme/a",
+      "acme/b",
+    ]);
   });
 
   test("relative ceilings use the frontier list-price basis", () => {

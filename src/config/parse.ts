@@ -1,5 +1,6 @@
 import { ConfigError } from "../core/errors";
 import type { FundingType, Modalities, PriceTier, TimeMultiplier } from "../types";
+import { isSafeId } from "../util/text";
 import { defaultConfig } from "./defaults";
 import type {
   BenchmarkConfig,
@@ -219,6 +220,12 @@ function parsePricing(root: Reader, base: CleverfitConfig["pricing"]): Cleverfit
   if (cacheWriteUnknown === "manual" && cacheWriteManual === null) {
     r.fail(`"cache_write_manual" is required when "cache_write_unknown" is "manual"`);
   }
+  if (cacheReadManual !== null && cacheReadManual < 0) {
+    r.fail(`"cache_read_manual" must be non-negative`);
+  }
+  if (cacheWriteManual !== null && cacheWriteManual < 0) {
+    r.fail(`"cache_write_manual" must be non-negative`);
+  }
   return {
     cacheReadUnknown,
     cacheReadFraction,
@@ -240,6 +247,9 @@ function parseSources(root: Reader, base: SourceConfig[]): SourceConfig[] {
     const r = new Reader(root.ctx, item, `sources[${index}]`, true);
     r.checkKeys(["id", "kind", "url", "api_key_env", "enabled"]);
     const id = r.string("id", "", true);
+    if (!isSafeId(id)) {
+      r.fail(`source id "${id}" must match ${"^[A-Za-z0-9][A-Za-z0-9._-]*$"}`);
+    }
     if (seen.has(id)) r.fail(`duplicate source id "${id}"`);
     seen.add(id);
     const kind = r.string("kind", "", true);
@@ -296,6 +306,9 @@ function parseFunding(root: Reader, base: CleverfitConfig["funding"]): Cleverfit
         "fee_percent",
       ]);
       const id = s.string("id", "", true);
+      if (!isSafeId(id)) {
+        s.fail(`funding source id "${id}" must match ${"^[A-Za-z0-9][A-Za-z0-9._-]*$"}`);
+      }
       if (seen.has(id)) s.fail(`duplicate funding source id "${id}"`);
       seen.add(id);
       const type = s.enumValue("type", FUNDING_TYPES, "free");
@@ -385,6 +398,9 @@ function parseCategory(item: unknown, index: number, ctx: { file: string }): Cat
     "cost_ceiling",
   ]);
   const id = r.string("id", "", true);
+  if (!isSafeId(id)) {
+    r.fail(`category id "${id}" must match ${"^[A-Za-z0-9][A-Za-z0-9._-]*$"}`);
+  }
   const name = r.string("name", "", true);
   const intendedUse = r.string("intended_use", "", true);
   const funding = r.stringArray("funding", ["free", "subscription", "payg"]) as FundingType[];
@@ -667,13 +683,18 @@ function parsePriceTiers(value: unknown, r: Reader): PriceTier[] {
     t.checkKeys(["above_context_tokens", "input", "output", "cache_read", "cache_write"]);
     const above = t.number("above_context_tokens", 0);
     if (above <= 0) t.fail(`"above_context_tokens" must be positive`);
-    return {
-      aboveContextTokens: above,
+    const prices = {
       input: t.optionalNumber("input"),
       output: t.optionalNumber("output"),
       cacheRead: t.optionalNumber("cache_read"),
       cacheWrite: t.optionalNumber("cache_write"),
     };
+    for (const [key, value] of Object.entries(prices)) {
+      if (value !== null && value < 0) {
+        t.fail(`context tier "${key}" must be non-negative`);
+      }
+    }
+    return { aboveContextTokens: above, ...prices };
   });
 }
 
@@ -725,6 +746,10 @@ function parseManualOffer(item: unknown, index: number, ctx: { file: string }): 
     if (amount <= 0) a.fail(`"amount" must be positive`);
     allowance = { kind, amount, plan: a.string("plan", "", true) };
   }
+  const cacheRead = r.optionalNumber("cache_read");
+  const cacheWrite = r.optionalNumber("cache_write");
+  if (cacheRead !== null && cacheRead < 0) r.fail(`"cache_read" must be non-negative`);
+  if (cacheWrite !== null && cacheWrite < 0) r.fail(`"cache_write" must be non-negative`);
   const constraintsR = r.child("constraints");
   constraintsR.checkKeys(["training", "zdr", "limited_regions", "rate_limit"]);
   return {
@@ -735,8 +760,8 @@ function parseManualOffer(item: unknown, index: number, ctx: { file: string }): 
     unit: "per_1m_tokens",
     input,
     output,
-    cacheRead: r.optionalNumber("cache_read"),
-    cacheWrite: r.optionalNumber("cache_write"),
+    cacheRead,
+    cacheWrite,
     contextTiers: parsePriceTiers(r.value("context_tiers"), r),
     timeMultipliers: parseTimeMultipliers(r.value("time_multipliers"), r),
     allowance,
@@ -815,9 +840,22 @@ function parseAliases(root: Reader, base: Record<string, string>): Record<string
     if (typeof raw !== "string" || raw.trim() === "") {
       root.fail(`alias "${key}" must map to a non-empty canonical model id`);
     }
-    aliases[key] = raw;
+    if (key !== raw) aliases[key] = raw;
   }
-  return aliases;
+  const resolved: Record<string, string> = {};
+  for (const key of Object.keys(aliases)) {
+    const path: string[] = [key];
+    let current = aliases[key] as string;
+    while (aliases[current] !== undefined) {
+      if (path.includes(current)) {
+        root.fail(`alias cycle detected: ${[...path, current].join(" -> ")}`);
+      }
+      path.push(current);
+      current = aliases[current] as string;
+    }
+    resolved[key] = current;
+  }
+  return resolved;
 }
 
 function validateCrossReferences(config: CleverfitConfig, root: Reader): void {

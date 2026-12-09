@@ -77,6 +77,10 @@ function validPrice(price: PriceSchedule): boolean {
   if (price.currency !== "USD" || price.unit !== "per_1m_tokens") return false;
   for (const tier of price.contextTiers ?? []) {
     if (!Number.isFinite(tier.aboveContextTokens) || tier.aboveContextTokens <= 0) return false;
+    for (const value of [tier.input, tier.output, tier.cacheRead, tier.cacheWrite]) {
+      if (value === null || value === undefined) continue;
+      if (!Number.isFinite(value) || value < 0) return false;
+    }
   }
   for (const multiplier of price.timeMultipliers ?? []) {
     if (!Number.isFinite(multiplier.factor) || multiplier.factor <= 0) return false;
@@ -94,7 +98,17 @@ function mergeModalities(
 }
 
 function isZeroPrice(price: PriceSchedule): boolean {
-  return price.input === 0 && price.output === 0;
+  const explicit = [price.input, price.output, price.cacheRead, price.cacheWrite];
+  if (explicit.some((value) => value !== null && value !== undefined && value !== 0)) {
+    return false;
+  }
+  for (const tier of price.contextTiers ?? []) {
+    const tierPrices = [tier.input, tier.output, tier.cacheRead, tier.cacheWrite];
+    if (tierPrices.some((value) => value !== null && value !== undefined && value !== 0)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function dedicatedSourceMap(config: CleverfitConfig): Map<string, string> {
@@ -119,8 +133,12 @@ function resolveFunding(
   config: CleverfitConfig,
   dedicated: Map<string, string>,
 ): FundingResolution {
+  const manualExplicitFunding =
+    offer.provenance === "manual" &&
+    offer.fundingSourceId !== undefined &&
+    offer.fundingSourceId !== null;
   const dedicatedSourceId = dedicated.get(offer.provider) ?? null;
-  if (dedicatedSourceId && dedicatedSourceId !== sourceId) {
+  if (!manualExplicitFunding && dedicatedSourceId && dedicatedSourceId !== sourceId) {
     return {
       fundable: false,
       fundingSourceId: null,
@@ -137,7 +155,13 @@ function resolveFunding(
         if (!isZeroPrice(offer.price)) return false;
       } else {
         if (source.provider !== offer.provider) return false;
-        if (source.authoritativeSource && source.authoritativeSource !== sourceId) return false;
+        if (
+          !manualExplicitFunding &&
+          source.authoritativeSource &&
+          source.authoritativeSource !== sourceId
+        ) {
+          return false;
+        }
       }
       if (offer.fundingSourceId && offer.fundingSourceId !== source.id) return false;
       return true;
@@ -405,6 +429,7 @@ export function buildCatalog(options: BuildCatalogOptions): BuildCatalogResult {
   models.sort((a, b) => a.id.localeCompare(b.id));
 
   const offers: CatalogOffer[] = [];
+  const excludedOffers: Catalog["excludedOffers"] = [];
   const offerIds = new Set<string>();
   for (const source of sources) {
     for (const offer of source.data.offers) {
@@ -413,10 +438,18 @@ export function buildCatalog(options: BuildCatalogOptions): BuildCatalogResult {
       );
       if (!canonicalId) continue;
       if (!validPrice(offer.price)) {
+        const reason = `invalid price: ${offer.provider}/${offer.sourceNativeModelId} has a negative, non-finite, or unsupported price`;
         warnings.push({
           sourceId: source.sourceId,
           kind: "malformed-record",
           detail: `offer for "${offer.sourceNativeModelId}" has an invalid price and was excluded`,
+        });
+        excludedOffers.push({
+          sourceId: source.sourceId,
+          offerId: `${offer.provider}/${offer.sourceNativeModelId}/invalid`,
+          modelId: canonicalId,
+          provider: offer.provider,
+          reason,
         });
         continue;
       }
@@ -444,6 +477,7 @@ export function buildCatalog(options: BuildCatalogOptions): BuildCatalogResult {
         allowance: offer.allowance ?? null,
         constraints: offer.constraints ?? {},
         provenance: offer.provenance,
+        variant: offer.variant ?? null,
         notes: offer.notes,
       });
     }
@@ -637,6 +671,7 @@ export function buildCatalog(options: BuildCatalogOptions): BuildCatalogResult {
     sources: sources.map((source) => source.status),
     models,
     offers,
+    excludedOffers,
     scores,
     unresolved,
     unmatchedBenchmarks,
@@ -646,6 +681,7 @@ export function buildCatalog(options: BuildCatalogOptions): BuildCatalogResult {
       offers: offers.length,
       fundableOffers: fundableOffers.length,
       referenceOnlyOffers: offers.length - fundableOffers.length,
+      excludedOffers: excludedOffers.length,
       scores: scores.length,
       unresolved: unresolved.length,
       unscoredModels: unscoredFundable,

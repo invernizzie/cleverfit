@@ -34,6 +34,7 @@ export interface CheckResult {
     unresolvedFundableModels: number;
     unscoredFundableModels: number;
     missingCachePrices: number;
+    invalidOffers: number;
   };
   warnings: string[];
   failures: string[];
@@ -88,6 +89,7 @@ export function checkSetup(loaded: LoadedConfig, strict: boolean, now = new Date
         unresolvedFundableModels: 0,
         unscoredFundableModels: 0,
         missingCachePrices: 0,
+        invalidOffers: 0,
       },
       warnings,
       failures,
@@ -172,9 +174,7 @@ export function checkSetup(loaded: LoadedConfig, strict: boolean, now = new Date
     );
   }
   for (const warning of catalog.warnings) {
-    if (warning.kind === "null-index") {
-      warnings.push(`Source ${warning.sourceId}: ${warning.detail}`);
-    }
+    warnings.push(`Source ${warning.sourceId}: ${warning.detail}`);
   }
   const ok = failures.length === 0;
   return {
@@ -195,6 +195,7 @@ export function checkSetup(loaded: LoadedConfig, strict: boolean, now = new Date
       unresolvedFundableModels: unresolvedFundable.length,
       unscoredFundableModels: unscoredFundableModels.length,
       missingCachePrices: missingCachePrices.length,
+      invalidOffers: catalog.excludedOffers.length,
     },
     warnings,
     failures,
@@ -223,7 +224,7 @@ export function renderCheckHuman(result: CheckResult): string {
     lines.push("");
   }
   lines.push(
-    `Coverage: ${result.coverage.models} models, ${result.coverage.offers} offers (${result.coverage.fundableOffers} fundable), ${result.coverage.scores} scores, ${result.coverage.unmatchedModels} unmatched, ${result.coverage.unresolvedFundableModels} unresolved fundable, ${result.coverage.unscoredFundableModels} unscored fundable, ${result.coverage.missingCachePrices} estimated cache prices.`,
+    `Coverage: ${result.coverage.models} models, ${result.coverage.offers} offers (${result.coverage.fundableOffers} fundable), ${result.coverage.scores} scores, ${result.coverage.unmatchedModels} unmatched, ${result.coverage.unresolvedFundableModels} unresolved fundable, ${result.coverage.unscoredFundableModels} unscored fundable, ${result.coverage.missingCachePrices} estimated cache prices, ${result.coverage.invalidOffers} invalid offers excluded.`,
   );
   lines.push(
     `Estimated cache-price share of fundable offers: ${formatPercent(

@@ -6,10 +6,10 @@ import {
   renameSync,
   writeFileSync,
 } from "node:fs";
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 import { RuntimeError } from "../core/errors";
 import type { RawSnapshot, SourceStatus } from "../types";
-import { contentHash, nowIso } from "../util/text";
+import { contentHash, isSafeId, nowIso } from "../util/text";
 
 export interface SnapshotSaveResult {
   snapshot: RawSnapshot;
@@ -32,6 +32,20 @@ function atomicWrite(path: string, text: string): void {
   const tmp = `${path}.tmp-${process.pid}-${Date.now()}`;
   writeFileSync(tmp, text, "utf8");
   renameSync(tmp, path);
+}
+
+function assertSafeSourceId(sourceId: string): void {
+  if (!isSafeId(sourceId)) {
+    throw new RuntimeError(
+      `Unsafe source id "${sourceId}"; source ids must match ^[A-Za-z0-9][A-Za-z0-9._-]*$`,
+    );
+  }
+}
+
+function within(parent: string, child: string): boolean {
+  const root = resolve(parent);
+  const target = resolve(child);
+  return target === root || target.startsWith(`${root}${sep}`);
 }
 
 export class SnapshotStore {
@@ -62,6 +76,7 @@ export class SnapshotStore {
   snapshotPath(relative: string | null): string | null {
     if (!relative) return null;
     const path = resolve(this.dataDir, relative);
+    if (!within(resolve(this.dataDir, "snapshots"), path)) return null;
     return existsSync(path) ? path : null;
   }
 
@@ -69,6 +84,7 @@ export class SnapshotStore {
     sourceId: string,
     snapshot: Omit<RawSnapshot, "contentHash" | "schemaVersion"> & { rawText: string },
   ): SnapshotSaveResult {
+    assertSafeSourceId(sourceId);
     mkdirSync(this.dataDir, { recursive: true });
     const statuses = this.readStatuses();
     const previous = statuses[sourceId];
@@ -135,6 +151,7 @@ export class SnapshotStore {
 
   /** Load the latest snapshot for a source, preferring the status pointer. */
   loadLatest(sourceId: string): RawSnapshot | null {
+    assertSafeSourceId(sourceId);
     const statuses = this.readStatuses();
     const pointer = statuses[sourceId]?.snapshot;
     const fromPointer = this.readSnapshot(sourceId, pointer);
@@ -154,11 +171,12 @@ export class SnapshotStore {
   }
 
   readSnapshot(sourceId: string, relative: string | null | undefined): RawSnapshot | null {
+    assertSafeSourceId(sourceId);
     if (!relative) return null;
+    const path = resolve(this.dataDir, relative);
+    if (!within(resolve(this.dataDir, "snapshots"), path)) return null;
     try {
-      const parsed = JSON.parse(
-        readFileSync(resolve(this.dataDir, relative), "utf8"),
-      ) as RawSnapshot;
+      const parsed = JSON.parse(readFileSync(path, "utf8")) as RawSnapshot;
       if (parsed?.schemaVersion !== 1 || parsed.sourceId !== sourceId) return null;
       return parsed;
     } catch {
@@ -167,6 +185,7 @@ export class SnapshotStore {
   }
 
   recordFailure(sourceId: string, error: string, attemptedAt = nowIso()): SourceStatus {
+    assertSafeSourceId(sourceId);
     const statuses = this.readStatuses();
     const previous = statuses[sourceId];
     const hasSnapshot = previous?.snapshot ? this.snapshotPath(previous.snapshot) !== null : false;
@@ -189,6 +208,7 @@ export class SnapshotStore {
   }
 
   recordSkipped(sourceId: string, reason: string, attemptedAt = nowIso()): SourceStatus {
+    assertSafeSourceId(sourceId);
     const statuses = this.readStatuses();
     const previous = statuses[sourceId];
     const status: SourceStatus = {
@@ -213,6 +233,7 @@ export class SnapshotStore {
     sourceId: string,
     counts: { modelCount: number; offerCount: number; scoreCount: number; notes?: string[] },
   ): void {
+    assertSafeSourceId(sourceId);
     const statuses = this.readStatuses();
     const status = statuses[sourceId];
     if (!status) return;

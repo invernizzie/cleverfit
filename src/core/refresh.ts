@@ -90,6 +90,7 @@ export async function refreshSources(options: RefreshOptions): Promise<RefreshRe
   const fetchedSourceIds: string[] = [];
   const wroteSnapshots: string[] = [];
   let usableSnapshots = 0;
+  let readableSources = 0;
 
   for (const source of enabled) {
     const adapter = getAdapter(source.kind);
@@ -228,6 +229,12 @@ export async function refreshSources(options: RefreshOptions): Promise<RefreshRe
             scoreCount: data.scores.length,
           };
           usableSnapshots += 1;
+          readableSources += 1;
+          if (!isManual && isDataEmpty(data)) {
+            warnings.push(
+              `Source "${source.id}" returned a successful but empty catalog; no models, offers, or scores were normalized.`,
+            );
+          }
           sourceInputs.push({ sourceId: source.id, sourceKind: source.kind, status, data });
           logger.info(
             `Refreshed ${source.id}: ${data.models.length} models, ${data.offers.length} offers, ${data.scores.length} scores${saved.wrote ? "" : " (content unchanged; no duplicate snapshot)"}.`,
@@ -280,6 +287,16 @@ export async function refreshSources(options: RefreshOptions): Promise<RefreshRe
         offerCount: data.offers.length,
         scoreCount: data.scores.length,
       });
+      if (isManual) {
+        if (!isDataEmpty(data)) readableSources += 1;
+      } else {
+        readableSources += 1;
+        if (isDataEmpty(data)) {
+          warnings.push(
+            `Source "${source.id}" returned a successful but empty catalog; no models, offers, or scores were normalized.`,
+          );
+        }
+      }
       sourceInputs.push({ sourceId: source.id, sourceKind: source.kind, status, data });
       if (!isManual && offline) {
         logger.info(
@@ -305,20 +322,12 @@ export async function refreshSources(options: RefreshOptions): Promise<RefreshRe
       `refresh --offline found no usable snapshots under ${loaded.paths.dataDir}; run \`cleverfit refresh\` online first.`,
     );
   }
-  const nonManual = sourceInputs.filter((input) => input.sourceKind !== "manual");
-  const hasUsable = nonManual.some(
-    (input) =>
-      input.data.models.length > 0 || input.data.offers.length > 0 || input.data.scores.length > 0,
-  );
-  if (!offline && !hasUsable && nonManual.length > 0) {
-    throw new RuntimeError("No source was readable; no usable catalog could be produced.");
-  }
-  if (
-    !offline &&
-    nonManual.length === 0 &&
-    loaded.config.sources.every((source) => !source.enabled)
-  ) {
-    throw new RuntimeError("No sources are enabled and no catalog could be produced.");
+  if (!offline && readableSources === 0) {
+    throw new RuntimeError(
+      enabled.length === 0
+        ? "No sources are enabled and no catalog could be produced."
+        : "No source was readable; no usable catalog could be produced.",
+    );
   }
 
   const benchmarkDir = loaded.paths.configFile
@@ -347,6 +356,10 @@ export async function refreshSources(options: RefreshOptions): Promise<RefreshRe
 
 function emptyData(): NormalizedSourceData {
   return { models: [], offers: [], scores: [], warnings: [] };
+}
+
+function isDataEmpty(data: NormalizedSourceData): boolean {
+  return data.models.length === 0 && data.offers.length === 0 && data.scores.length === 0;
 }
 
 async function writeCatalog(dataDir: string, catalog: Catalog): Promise<void> {

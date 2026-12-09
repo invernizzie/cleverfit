@@ -1,6 +1,6 @@
 import { RuntimeError } from "../core/errors";
 import { redact } from "../core/logging";
-import { sleep as defaultSleep } from "../util/text";
+import { sleep as defaultSleep, stripControlSequences } from "../util/text";
 
 export interface HttpGetOptions {
   timeoutMs: number;
@@ -99,8 +99,11 @@ export async function httpGet(url: string, options: HttpGetOptions): Promise<Htt
       continue;
     }
 
+    const safeBody = text
+      ? stripControlSequences(redact(text)).replace(/\s+/g, " ").trim().slice(0, 300)
+      : "";
     throw new RuntimeError(
-      `HTTP ${response.status} ${response.statusText} from ${redactUrl(url)}${text ? `: ${redact(text).slice(0, 300)}` : ""}`,
+      `HTTP ${response.status} ${response.statusText} from ${redactUrl(url)}${safeBody ? `: ${safeBody}` : ""}`,
     );
   }
 

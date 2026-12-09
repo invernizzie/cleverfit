@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute, resolve, sep } from "node:path";
 import { evaluateCategories } from "../categories/engine";
 import type { CleverfitConfig, LoadedConfig } from "../config/types";
 import { resolveProfile } from "../pricing/profile";
@@ -66,12 +66,19 @@ function readJson(path: string): unknown {
   }
 }
 
-function previousReport(dataDir: string): Recommendations | null {
+function within(parent: string, child: string): boolean {
+  const root = resolve(parent);
+  const target = resolve(child);
+  return target === root || target.startsWith(`${root}${sep}`);
+}
+
+function previousReport(dataDir: string, allowedRoots: string[]): Recommendations | null {
   const latest = readJson(resolve(dataDir, "latest.json"));
   if (typeof latest !== "object" || latest === null) return null;
   const reportDir = (latest as { reportDir?: unknown }).reportDir;
   if (typeof reportDir !== "string") return null;
   const dir = isAbsolute(reportDir) ? reportDir : resolve(dataDir, reportDir);
+  if (!allowedRoots.some((root) => within(root, dir))) return null;
   const recommendations = readJson(resolve(dir, "recommendations.json"));
   if (typeof recommendations !== "object" || recommendations === null) return null;
   const record = recommendations as Recommendations;
@@ -120,7 +127,14 @@ export async function generateReport(options: ReportOptions): Promise<ReportResu
   );
   const evaluation = evaluateCategories(config, catalog, profile);
   const coverage = buildCoverage(config, catalog, evaluation, profile);
-  const previous = options.noDiff ? null : previousReport(loaded.paths.dataDir);
+  const outputDir = options.outputDir ?? loaded.paths.outputDir;
+  const previous = options.noDiff
+    ? null
+    : previousReport(loaded.paths.dataDir, [
+        loaded.paths.dataDir,
+        loaded.paths.outputDir,
+        outputDir,
+      ]);
   const currentSources: SourceStatus[] = catalog.sources;
   const diff: ReportDiff = options.noDiff
     ? {
@@ -172,7 +186,6 @@ export async function generateReport(options: ReportOptions): Promise<ReportResu
     diff,
   };
 
-  const outputDir = options.outputDir ?? loaded.paths.outputDir;
   const reportDir = timestampDirectory(outputDir, generatedAt);
   mkdirSync(reportDir, { recursive: true });
   const reportPath = resolve(reportDir, "report.md");

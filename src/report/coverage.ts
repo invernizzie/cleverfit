@@ -1,6 +1,6 @@
 import type { CategoryEvaluation } from "../categories/engine";
 import type { CleverfitConfig } from "../config/types";
-import type { Catalog, CategoryExclusion, CoverageReport, WorkloadProfile } from "../types";
+import type { Catalog, CoverageExclusion, CoverageReport, WorkloadProfile } from "../types";
 
 function fundingProviders(config: CleverfitConfig): Set<string> {
   const providers = new Set<string>();
@@ -72,11 +72,34 @@ export function buildCoverage(
     }
   }
 
-  const excludedMap = new Map<string, CategoryExclusion>();
+  const excludedMap = new Map<string, CoverageExclusion>();
+  const offerById = new Map(catalog.offers.map((offer) => [offer.id, offer]));
   for (const category of evaluation.categories) {
     for (const exclusion of category.exclusions) {
       const key = `${exclusion.modelId}\u0000${exclusion.offerId}\u0000${exclusion.reason}`;
-      if (!excludedMap.has(key)) excludedMap.set(key, exclusion);
+      if (!excludedMap.has(key)) {
+        excludedMap.set(key, {
+          modelId: exclusion.modelId,
+          modelName: exclusion.modelName,
+          offerId: exclusion.offerId,
+          provider: offerById.get(exclusion.offerId)?.provider ?? "unknown",
+          fundingClass: exclusion.fundingClass,
+          reason: exclusion.reason,
+        });
+      }
+    }
+  }
+  for (const exclusion of catalog.excludedOffers) {
+    const key = `${exclusion.modelId}\u0000${exclusion.offerId}\u0000${exclusion.reason}`;
+    if (!excludedMap.has(key)) {
+      excludedMap.set(key, {
+        modelId: exclusion.modelId,
+        modelName: modelById.get(exclusion.modelId)?.name ?? exclusion.modelId,
+        offerId: exclusion.offerId,
+        provider: exclusion.provider,
+        fundingClass: null,
+        reason: exclusion.reason,
+      });
     }
   }
   const excludedOffers = [...excludedMap.values()].sort(
@@ -101,6 +124,8 @@ export function buildCoverage(
     failedSources: failedSources.length,
     missingCachePrices: missingCachePrices.length,
     excludedOffers: excludedOffers.length,
+    invalidOffers: catalog.excludedOffers.length,
+    catalogWarnings: catalog.warnings.length,
     referenceOnlyOffers: referenceOnly.length,
     referenceOnlyProviders: new Set(referenceOnly.map((offer) => offer.provider)).size,
     unmatchedBenchmarks: catalog.unmatchedBenchmarks.length,
@@ -117,9 +142,14 @@ export function buildCoverage(
       "Reference-only offers never enter category ranking; they remain in the catalog for context and future funding configuration.",
     );
   }
+  if (catalog.excludedOffers.length > 0) {
+    notes.push(
+      `${catalog.excludedOffers.length} offer(s) were dropped before ranking because their prices were invalid; they are listed under excluded offers.`,
+    );
+  }
   for (const warning of catalog.warnings) {
-    if (warning.sourceId === "artificial-analysis" && warning.kind === "null-index") {
-      notes.push(warning.detail);
+    if (warning.kind === "null-index" || warning.kind === "missing-field") {
+      notes.push(`${warning.sourceId}: ${warning.detail}`);
     }
   }
   if (unscoredModels.length > 0) {
@@ -138,6 +168,7 @@ export function buildCoverage(
     failedSources,
     missingCachePrices: missingCachePrices.slice(0, limit),
     excludedOffers: excludedOffers.slice(0, limit),
+    warnings: catalog.warnings.slice(0, limit),
     referenceOnlyOffers: referenceOnly.slice(0, limit).map((offer) => ({
       provider: offer.provider,
       modelId: offer.modelId,

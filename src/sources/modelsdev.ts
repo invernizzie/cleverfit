@@ -150,10 +150,12 @@ export const modelsDevAdapter: SourceAdapter = {
           limitedRegions: undefined,
           rateLimit: undefined,
         };
+        const variantMatch = nativeId.match(/:([A-Za-z0-9_-]+)$/);
         offers.push({
           sourceNativeModelId: sourceNativeId,
           provider: providerId,
           providerName,
+          variant: variantMatch ? (variantMatch[1] ?? null) : null,
           price,
           allowance: null,
           constraints,
