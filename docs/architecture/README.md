@@ -76,6 +76,8 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 - Funding priority never overrides a capability or eligibility failure.
 - Funding-class selection within a category is lexicographic: free, then subscription, then pay-as-you-go. A subscription-included offer is favored over paying again through PAYG for the same model.
 - Category definitions are configuration; the engine has no hardcoded category names or criteria.
+- Each category result names the offer provider and source-native offer id, so a free Console variant is not confused with a paid Go model.
+- models.dev rows marked `deprecated` are skipped; the provider no longer serves them.
 - Every user-editable setting is represented in the YAML configuration file.
 - Relative category ceilings use the frontier's published list-price blend, not its subscription-effective blend.
 - Subscription allowance consumption is exclusive-use; alternative recommendations are never summed into one portfolio figure.

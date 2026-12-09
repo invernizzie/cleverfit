@@ -20,7 +20,7 @@ The configured order defaults to:
 
 Priority is applied **after** capability and eligibility. A free model that cannot do the job does not win. Within a funding class, offers are ranked by the category rule (usually score first, then effective price, then speed). If the same model is available through a subscription and through PAYG, the subscription offer is favored because the plan is already paid; PAYG would add a charge.
 
-The hierarchy is a preference, not a claim that a subscription token is free. A subscription token consumes a finite allowance, which the report shows.
+The hierarchy is a preference, not a claim that a subscription token is free. A subscription token consumes a finite allowance, which the report shows. In the shipped configuration the `free` source covers the OpenCode Console provider (`opencode`) and OpenRouter, not `opencode-go`. Go included models are `subscription:go` offers with a monthly allowance.
 
 ## Pay-as-you-go
 

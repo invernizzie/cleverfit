@@ -23,6 +23,7 @@ function model(id: string, name: string, overrides: Partial<CatalogModel> = {}):
 function offer(id: string, modelId: string, overrides: Partial<CatalogOffer> = {}): CatalogOffer {
   return {
     id,
+    sourceNativeModelId: id,
     modelId,
     provider: "openrouter",
     fundingSourceId: "openrouter",

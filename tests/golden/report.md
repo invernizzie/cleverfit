@@ -24,6 +24,7 @@ Generated 2026-01-02T00:00:00Z · cleverfit 0.1.0 · catalog schema 1 · profile
 - Run \`cleverfit usage import --opencode\` to derive a local profile.
 
 - Score name: `artificial_analysis_intelligence_index`; frontier scope: `fundable`; frontier price basis: `list`.
+- Funding coverage: free covers \[opencode, openrouter\]; go = opencode-go (subscription, plan go, $10.00/month); openrouter = openrouter (payg, 5.50% fee). Free covers OpenCode Console (opencode) and OpenRouter, not OpenCode Go; Go included models are subscription:go.
 - Output is deterministic for the same catalog and configuration apart from timestamps and paths.
 
 ## Free — Best no-cost option for low-stakes work
@@ -32,9 +33,9 @@ Funding order: `free` · Selection: `best_score` · Qualifying: 1 · Selected cl
 
 Thresholds: score floor none (none); speed floor 0; context minimum none; rate limit none; price ceiling none; max results 10.
 
-| # | Model | Score | Speed | Effective $/1M | Funding | Allowance | Constraints |
-|---:|---|---:|---:|---:|---|---:|---|
-| 1 | **Free Model**<br><code>acme/free-model</code> | 20.00 | 50.0 | $0.0000 | free:free | — | — |
+| # | Model | Provider | Offer | Score | Speed | Effective $/1M | Funding | Allowance | Constraints |
+|---:|---|---|---|---:|---:|---:|---|---:|---|
+| 1 | **Free Model**<br><code>acme/free-model</code> | opencode | <code>opencode/free-model</code> | 20.00 | 50.0 | $0.0000 | free:free | — | — |
 
 **Recommended pick:** Free Model — $0.0000/1M effective blended.
 
@@ -43,7 +44,7 @@ Evidence:
 - Speed 50.0 output tokens/s.
 - List blended $0.0000/1M; effective blended $0.0000/1M via free funding &quot;free&quot;.
 - Estimated cacheWrite price: cache writes costed at the input price; actual may be higher.
-- Offer source modelsdev, fetched 2026-01-02.
+- Offer opencode opencode/free-model (catalog opencode/opencode/free-model/free), source adapter modelsdev, fetched 2026-01-02.
 
 ## Workhorse — Everyday work; good capability, speed, and low cost
 
@@ -51,9 +52,9 @@ Funding order: `free` → `subscription` → `payg` · Selection: `best_score_un
 
 Thresholds: score floor 40.00 (median_fundable_paid); speed floor 40; context minimum none; rate limit none; price ceiling $0.5000/1M; max results 10.
 
-| # | Model | Score | Speed | Effective $/1M | Funding | Allowance | Constraints |
-|---:|---|---:|---:|---:|---|---:|---|
-| 1 | **Go Model**<br><code>acme/go-model</code> | 45.00 | 80.0 | $0.0031 | subscription:go | 3.1% (exclusive) | no training on request data; zero data retention |
+| # | Model | Provider | Offer | Score | Speed | Effective $/1M | Funding | Allowance | Constraints |
+|---:|---|---|---|---:|---:|---:|---|---:|---|
+| 1 | **Go Model**<br><code>acme/go-model</code> | opencode-go | <code>go-model</code> | 45.00 | 80.0 | $0.0031 | subscription:go | 3.1% (exclusive) | no training on request data; zero data retention |
 
 **Recommended pick:** Go Model — $0.0031/1M effective blended.
 
@@ -64,7 +65,7 @@ Evidence:
 - Plan outlay $10.00/month; allocated rate uses allowance $100.00/month on plan &quot;go&quot;.
 - Exclusive-use allowance consumption 3.1% if this were the only paid model; allowance is shared across models.
 - Estimated cacheWrite price: cache writes costed at the input price; actual may be higher.
-- Offer source opencode-go, fetched 2026-01-02.
+- Offer opencode-go go-model (catalog opencode-go/go-model/go), source adapter opencode-go, fetched 2026-01-02.
 
 Alternatives from other funding classes:
 - **payg**: Go Model — score 45.00, $0.0584/1M effective blended.
@@ -81,9 +82,9 @@ Funding order: `free` → `subscription` → `payg` · Selection: `best_score_un
 
 Thresholds: score floor 31.50 (frontier_delta); speed floor 30; context minimum none; rate limit none; price ceiling $0.0037/1M; max results 10.
 
-| # | Model | Score | Speed | Effective $/1M | Funding | Allowance | Constraints |
-|---:|---|---:|---:|---:|---|---:|---|
-| 1 | **Go Model**<br><code>acme/go-model</code> | 45.00 | 80.0 | $0.0031 | subscription:go | 3.1% (exclusive) | no training on request data; zero data retention |
+| # | Model | Provider | Offer | Score | Speed | Effective $/1M | Funding | Allowance | Constraints |
+|---:|---|---|---|---:|---:|---:|---|---:|---|
+| 1 | **Go Model**<br><code>acme/go-model</code> | opencode-go | <code>go-model</code> | 45.00 | 80.0 | $0.0031 | subscription:go | 3.1% (exclusive) | no training on request data; zero data retention |
 
 **Recommended pick:** Go Model — $0.0031/1M effective blended.
 
@@ -94,7 +95,7 @@ Evidence:
 - Plan outlay $10.00/month; allocated rate uses allowance $100.00/month on plan &quot;go&quot;.
 - Exclusive-use allowance consumption 3.1% if this were the only paid model; allowance is shared across models.
 - Estimated cacheWrite price: cache writes costed at the input price; actual may be higher.
-- Offer source opencode-go, fetched 2026-01-02.
+- Offer opencode-go go-model (catalog opencode-go/go-model/go), source adapter opencode-go, fetched 2026-01-02.
 
 > Subscription accounting: plan outlay $10.00/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and alternatives are not summed into a portfolio.
 
@@ -159,6 +160,7 @@ No diff: diff disabled with --no-diff.
 |---|---|---|
 | artificial-analysis | null-index | agentic index was null for all 4 models across 2 page(s) on 2026-01-02; recorded as missing, not zero |
 | artificial-analysis | null-index | coding index was null for all 4 models across 2 page(s) on 2026-01-02; recorded as missing, not zero |
+| modelsdev | other | skipped 1 model rows with status &quot;deprecated&quot; (no longer served by the provider API) |
 
 ### Unscored fundable models
 
@@ -213,6 +215,7 @@ Pricing:
 
 - All prices are USD per 1M tokens. The blended price is computed from the configured workload shares (10.0% input, 2.0% output, 87.0% cache read, 1.0% cache write); no provider-published blend is assumed.
 - Funding order: free → subscription → payg. Priority applies only after a candidate meets the category's capability and eligibility criteria.
+- Funding coverage: free covers \[opencode, openrouter\]; go = opencode-go (subscription, plan go, $10.00/month); openrouter = openrouter (payg, 5.50% fee). Free covers OpenCode Console (opencode) and OpenRouter, not OpenCode Go; Go included models are subscription:go.
 - Pay-as-you-go: effective = list × (1 + fee / 100). Subscription: allocated rate = list × plan price / per-model monthly allowance; the plan outlay is shown separately and is not an incremental bill.
 - Allowance consumption is labeled exclusive use: the share of a shared monthly allowance this model would consume if it were the only paid model. Alternative category picks are never summed into a portfolio.
 - Missing cache-read prices use the configured "fraction" policy (10.00% of input); missing cache-write prices use "input". Estimated prices are flagged with the direction of the estimate.

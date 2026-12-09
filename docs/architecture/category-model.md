@@ -39,7 +39,7 @@ Categories are a configuration list, not a fixed enum. They are independent; the
 
 ### Free (default)
 
-Funding type `free`. The category answers "what is the best free model available?"
+Funding type `free`. The category answers "what is the best free model available?" In the shipped configuration it covers the OpenCode Console provider (`opencode`) and OpenRouter, not `opencode-go`; Go included models are `subscription:go` offers.
 
 - Default intended use: the best no-cost option for low-stakes or budget-sensitive work.
 - Score: no score criterion by default; unscored free models are eligible and sort after scored models.
@@ -118,9 +118,9 @@ The report includes a calibration table:
 
 | Example | Expected category | Current placement | Score | Effective price |
 |---|---|---|---|---|
-| DeepSeek V4.1 Flash | workhorse | workhorse (#4 on 2026-12-08) | 32.0 | $0.0000 (free offer) |
-| Kimi K3.1 Pro | almost-frontier | almost-frontier (#1 on 2026-12-08) | 47.0 | $0.0990 (Go subscription) |
-| Best free model | free | free (#1 on 2026-12-08) | 43.0 | $0.0000 |
+| DeepSeek V4.1 Flash | workhorse | workhorse (#2 on 2026-12-09 UTC) | 32.0 | $0.0000 (Console free variant) |
+| Kimi K3.1 Pro | almost-frontier | almost-frontier (#1 on 2026-12-09 UTC) | 47.0 | $0.0990 (Go subscription) |
+| Best free model | free | free (#1 on 2026-12-09 UTC) | 41.0 | $0.0000 (Console free variant) |
 
 Examples are configuration, not hardcoded model names. The table shows whether the active thresholds reproduce the intended shape. A threshold change appears in the diff.
 

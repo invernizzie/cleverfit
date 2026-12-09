@@ -247,7 +247,11 @@ export async function refreshSources(options: RefreshOptions): Promise<RefreshRe
           logger.warn(`Source "${source.id}" failed: ${message}`);
           snapshot = store.loadLatest(source.id);
           if (snapshot) {
-            status = { ...status, status: "stale" };
+            status = {
+              ...status,
+              status: "stale",
+              lastSuccessAt: status.lastSuccessAt ?? snapshot.fetchedAt,
+            };
             usableSnapshots += 1;
           } else {
             sourceInputs.push({

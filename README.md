@@ -121,15 +121,15 @@ Funding priority applies after capability and eligibility: free, subscription, p
 
 Default categories ship in the configuration. The engine evaluates exactly that list and contains no category names or numeric thresholds.
 
-The defaults were calibrated against the documented examples in a live run on 2026-12-08:
+The defaults were calibrated against the documented examples in a live run on 2026-12-09 UTC:
 
 | Category | Default criteria | Live result |
 |---|---|---|
-| Free | No score criterion; unscored free models sort after scored ones | Best free pick passed |
-| Workhorse | Score floor = median scored fundable paid offer; speed ≥ 40; effective blend ≤ $0.50/1M | DeepSeek V4.1 Flash 1017 placed in workhorse |
+| Free | No score criterion; unscored free models sort after scored ones | Muse Ember 1.1, current OpenCode Console free variant |
+| Workhorse | Score floor = median scored fundable paid offer; speed ≥ 40; effective blend ≤ $0.50/1M | Muse Ember 1.1 first; DeepSeek V4.1 Flash 1017 placed |
 | Almost-frontier | Score floor = max(frontier − 18, frontier × 0.70); speed ≥ 30; effective blend ≤ 12% of the frontier's published list blend | Kimi K3.1 Pro placed first |
 
-The live frontier was 65.00. Its unvariant, standard interactive, fundable offer had a published list blend of $1.8740 per 1M tokens, so the almost-frontier floor resolved to 47.00 and the ceiling to $0.2249. The engine prefers an unvariant fundable offer; if none exists it falls back to a disclosed non-batch/non-free variant. It never anchors a fundable frontier on a reference-only offer, and the report names the anchor offer and variant.
+Every category table names the offer provider and the source-native offer id alongside the canonical model, so a free Console variant is not mistaken for a paid Go model. The live frontier was 65.00. Its unvariant, standard interactive, fundable offer had a published list blend of $1.8740 per 1M tokens, so the almost-frontier floor resolved to 47.00 and the ceiling to $0.2249. The engine prefers an unvariant fundable offer; if none exists it falls back to a disclosed non-batch/non-free variant. It never anchors a fundable frontier on a reference-only offer, and the report names the anchor offer and variant.
 
 ## Testing
 

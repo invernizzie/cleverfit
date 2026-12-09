@@ -56,6 +56,12 @@ describe("report output", () => {
     ]) {
       expect(markdown).toContain(heading);
     }
+    expect(markdown).toContain("| # | Model | Provider | Offer |");
+    expect(markdown).toContain("| opencode | <code>opencode/free-model</code> |");
+    expect(markdown).toContain(
+      "Free covers OpenCode Console (opencode) and OpenRouter, not OpenCode Go",
+    );
+    expect(markdown).toContain("Offer opencode opencode/free-model");
     expect(markdown).toContain("Artificial Analysis");
     expect(markdown).toContain("models.dev");
     expect(markdown).toContain("exclusive use");
@@ -129,6 +135,7 @@ describe("diff engine", () => {
               modelId: "acme/a",
               modelName: "A",
               offerId: "offer/a",
+              offerNativeId: "a",
               provider: "openrouter",
               fundingSourceId: "openrouter",
               fundingClass: "payg",

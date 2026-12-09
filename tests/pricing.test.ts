@@ -37,6 +37,7 @@ function price(overrides: Partial<PriceSchedule> = {}): PriceSchedule {
 function offer(overrides: Partial<CatalogOffer> = {}): CatalogOffer {
   return {
     id: "test/offer",
+    sourceNativeModelId: "acme/model",
     modelId: "acme/model",
     provider: "openrouter",
     fundingSourceId: "openrouter",

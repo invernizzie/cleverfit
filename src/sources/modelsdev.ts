@@ -98,6 +98,7 @@ export const modelsDevAdapter: SourceAdapter = {
     const models: SourceModel[] = [];
     const offers: SourceOffer[] = [];
     const providers = snapshot.body as Record<string, unknown>;
+    let deprecatedSkipped = 0;
 
     for (const [providerId, providerValue] of Object.entries(providers)) {
       const provider = recordValue(providerValue);
@@ -119,6 +120,10 @@ export const modelsDevAdapter: SourceAdapter = {
           continue;
         }
         const nativeId = typeof model.id === "string" && model.id.length > 0 ? model.id : nativeKey;
+        if (model.status === "deprecated") {
+          deprecatedSkipped += 1;
+          continue;
+        }
         const sourceNativeId = `${providerId}/${nativeId}`;
         const canonicalId =
           typeof model.canonical_model_id === "string" && model.canonical_model_id.length > 0
@@ -151,11 +156,12 @@ export const modelsDevAdapter: SourceAdapter = {
           rateLimit: undefined,
         };
         const variantMatch = nativeId.match(/:([A-Za-z0-9_-]+)$/);
+        const freeSuffix = /-free$/i.test(nativeId);
         offers.push({
           sourceNativeModelId: sourceNativeId,
           provider: providerId,
           providerName,
-          variant: variantMatch ? (variantMatch[1] ?? null) : null,
+          variant: variantMatch ? (variantMatch[1] ?? null) : freeSuffix ? "free" : null,
           price,
           allowance: null,
           constraints,
@@ -164,6 +170,12 @@ export const modelsDevAdapter: SourceAdapter = {
       }
     }
 
+    if (deprecatedSkipped > 0) {
+      warnings.add(
+        "other",
+        `skipped ${deprecatedSkipped} model rows with status "deprecated" (no longer served by the provider API)`,
+      );
+    }
     models.sort((a, b) => (a.sourceNativeId < b.sourceNativeId ? -1 : 1));
     offers.sort((a, b) => (a.sourceNativeModelId < b.sourceNativeModelId ? -1 : 1));
     return { models, offers, scores: [], warnings: warnings.finish() };

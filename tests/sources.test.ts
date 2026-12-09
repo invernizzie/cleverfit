@@ -58,6 +58,27 @@ describe("models.dev adapter", () => {
     expect(freeOffer?.price.output).toBe(0);
   });
 
+  test("recognizes a -free native id as a free variant", async () => {
+    const data = await modelsDevAdapter.normalize(
+      snapshot("modelsdev", {
+        opencode: {
+          id: "opencode",
+          name: "OpenCode",
+          models: {
+            "acme-model-free": {
+              id: "acme-model-free",
+              name: "Acme Free",
+              cost: { input: 0, output: 0 },
+              canonical_model_id: "acme/model",
+            },
+          },
+        },
+      }),
+      normalizeContext(),
+    );
+    expect(data.offers[0]?.variant).toBe("free");
+  });
+
   test("skips malformed records with warnings instead of crashing", async () => {
     const data = await modelsDevAdapter.normalize(
       snapshot("modelsdev", {

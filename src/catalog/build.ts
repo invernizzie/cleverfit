@@ -464,6 +464,7 @@ export function buildCatalog(options: BuildCatalogOptions): BuildCatalogResult {
       offerIds.add(offerId);
       offers.push({
         id: offerId,
+        sourceNativeModelId: offer.sourceNativeModelId,
         modelId: canonicalId,
         provider: offer.provider,
         providerName: offer.providerName,

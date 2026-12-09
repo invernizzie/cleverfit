@@ -32,6 +32,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The frontier price anchor prefers a fundable unvariant standard interactive offer, discloses any variant fallback, and never uses a reference-only offer for a fundable frontier.
 - Alias cycles are rejected with the offending keys; self-maps are ignored.
 - Diff output tracks placements per category, reports new category membership as a new placement, and emits only real moves.
+- models.dev rows with `status: "deprecated"` are skipped and no longer create free picks; Qwen4 Max is absent from the free list while its paid Go offer still resolves.
+- Category tables show the provider and source-native offer id, and the report states funding coverage and that free covers OpenCode Console and OpenRouter, not OpenCode Go.
+- A `-free` suffix and free funding class cannot anchor the frontier as an unvariant standard offer.
+- HTTP Retry-After values above the hard-coded 120s cap fail fast for every retryable status, not only 429.
 - A successful empty source response exits 0 with an explicit warning; manual data and empty manual-only refreshes count as readable.
 - Old schemaVersion 1 catalogs without additive fields load with safe defaults instead of crashing.
 - An empty or whitespace `CLEVERFIT_CONFIG` is treated as unset, so default discovery and `init` work.

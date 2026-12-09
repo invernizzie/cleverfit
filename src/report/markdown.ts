@@ -43,6 +43,19 @@ function sourceTable(sources: SourceStatus[]): string[] {
   return lines;
 }
 
+function fundingCoverage(config: CleverfitConfig): string {
+  const parts = config.funding.sources.map((source) => {
+    if (source.type === "free") {
+      return `${source.id} covers [${source.providers.join(", ")}]`;
+    }
+    const plan = source.plan ? `, plan ${source.plan}` : "";
+    const price = source.planPriceUsd !== null ? `, $${source.planPriceUsd.toFixed(2)}/month` : "";
+    const fee = source.feePercent > 0 ? `, ${source.feePercent.toFixed(2)}% fee` : "";
+    return `${source.id} = ${source.provider ?? "unconfigured"} (${source.type}${plan}${price}${fee})`;
+  });
+  return `Funding coverage: ${parts.join("; ")}. Free covers OpenCode Console (opencode) and OpenRouter, not OpenCode Go; Go included models are subscription:go.`;
+}
+
 function profileAssumptions(profile: WorkloadProfile): string[] {
   const lines: string[] = [];
   const shares = profile.shares;
@@ -79,7 +92,7 @@ function entryRow(entry: CategoryEntry): string {
     entry.allowanceConsumption === null
       ? "—"
       : `${(entry.allowanceConsumption * 100).toFixed(1)}% (exclusive)`;
-  return `| ${entry.rank} | ${model} | ${score} | ${speed} | ${formatUsd(entry.price.effective.blended)} | ${cell(entry.fundingClass)}:${cell(entry.fundingSourceId)} | ${allowance} | ${cell(entry.constraints.join("; "))} |`;
+  return `| ${entry.rank} | ${model} | ${cell(entry.provider)} | <code>${cell(entry.offerNativeId)}</code> | ${score} | ${speed} | ${formatUsd(entry.price.effective.blended)} | ${cell(entry.fundingClass)}:${cell(entry.fundingSourceId)} | ${allowance} | ${cell(entry.constraints.join("; "))} |`;
 }
 
 function categorySection(
@@ -117,8 +130,10 @@ function categorySection(
     return lines;
   }
 
-  lines.push("| # | Model | Score | Speed | Effective $/1M | Funding | Allowance | Constraints |");
-  lines.push("|---:|---|---:|---:|---:|---|---:|---|");
+  lines.push(
+    "| # | Model | Provider | Offer | Score | Speed | Effective $/1M | Funding | Allowance | Constraints |",
+  );
+  lines.push("|---:|---|---|---|---:|---:|---:|---|---:|---|");
   for (const entry of category.ranked) lines.push(entryRow(entry));
   lines.push("");
   const pick = category.ranked[0];
@@ -447,6 +462,7 @@ function methodologySection(input: MarkdownInput): string[] {
   lines.push(
     `- Funding order: ${config.funding.order.join(" → ")}. Priority applies only after a candidate meets the category's capability and eligibility criteria.`,
   );
+  lines.push(`- ${markdownInline(fundingCoverage(config))}`);
   lines.push(
     "- Pay-as-you-go: effective = list × (1 + fee / 100). Subscription: allocated rate = list × plan price / per-model monthly allowance; the plan outlay is shown separately and is not an incremental bill.",
   );
@@ -536,6 +552,7 @@ export function renderMarkdown(input: MarkdownInput): string {
   lines.push(
     `- Score name: \`${config.catalog.scoreName}\`; frontier scope: \`${config.catalog.frontierScope}\`; frontier price basis: \`${config.catalog.frontierPriceBasis}\`.`,
   );
+  lines.push(`- ${markdownInline(fundingCoverage(config))}`);
   lines.push(
     `- Output is deterministic for the same catalog and configuration apart from timestamps and paths.`,
   );

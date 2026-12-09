@@ -98,6 +98,7 @@ function model(id: string, name: string): CatalogModel {
 function offer(id: string, modelId: string, overrides: Partial<CatalogOffer> = {}): CatalogOffer {
   return {
     id,
+    sourceNativeModelId: id,
     modelId,
     provider: "openrouter",
     fundingSourceId: "openrouter",
@@ -164,6 +165,7 @@ function entry(category: string, modelId: string, rank: number): CategoryEntry {
     modelId,
     modelName: modelId,
     offerId: `offer/${modelId}`,
+    offerNativeId: modelId,
     provider: "openrouter",
     fundingSourceId: "openrouter",
     fundingClass: "payg",
@@ -282,6 +284,22 @@ function recommendations(
     },
   };
 }
+
+describe("deprecated models.dev rows", () => {
+  test("deprecated free rows are skipped and the paid Go offer still resolves", async () => {
+    const { catalog: built } = await buildFixtureCatalog();
+    expect(built.offers.some((offer) => offer.id.includes("deprecated-free"))).toBe(false);
+    const goOffer = built.offers.find(
+      (offer) => offer.modelId === "acme/go-model" && offer.provider === "opencode-go",
+    );
+    expect(goOffer?.fundable).toBe(true);
+    expect(goOffer?.fundingClass).toBe("subscription");
+    const config = testConfig();
+    const result = evaluateCategories(config, built, profileFor(config));
+    const free = result.categories.find((category) => category.id === "free");
+    expect(free?.ranked.some((entry) => entry.modelId === "acme/go-model")).toBe(false);
+  });
+});
 
 describe("F1 free funding with paid cache", () => {
   test("does not classify or price a cache-paid offer as free", async () => {
@@ -617,17 +635,18 @@ manual:
   });
   test("check terminal fields cannot forge lines with newlines", async () => {
     const { dataDir, loaded, catalog: built } = await buildFixtureCatalog();
-    built.sources[0]!.error = "boom\nFAKE CHECK LINE";
+    built.sources[0]!.error = "boom\n\tFAKE CHECK LINE";
     built.warnings.push({
       sourceId: "probe",
       kind: "other",
-      detail: "warning\nFAKE WARNING LINE",
+      detail: "warning\n\tFAKE WARNING LINE",
     });
     writeFileSync(resolve(dataDir, "catalog.json"), JSON.stringify(built));
     const text = renderCheckHuman(checkSetup(loaded, false));
     const forged = text.split("\n").filter((line) => line.trim().startsWith("FAKE"));
     expect(forged).toEqual([]);
     expect(text).not.toContain("\nFAKE");
+    expect(text).not.toContain("\t");
   });
 });
 
@@ -1079,17 +1098,19 @@ describe("R6 empty environment config path", () => {
     const root = tempDir("empty-env-config");
     const configPath = resolve(root, ".config", "cleverfit", "config.yaml");
     writeFileAt(configPath, "general:\n  data_dir: from-default\n");
-    const loaded = loadConfig({
-      env: {
-        HOME: root,
-        XDG_CONFIG_HOME: resolve(root, ".config"),
-        XDG_DATA_HOME: resolve(root, ".local", "share"),
-        CLEVERFIT_CONFIG: "",
-      },
-      cwd: root,
-    });
-    expect(loaded.configFileLoaded).toBe(true);
-    expect(loaded.paths.configFile).toBe(configPath);
+    for (const value of ["", "   ", "\t"]) {
+      const loaded = loadConfig({
+        env: {
+          HOME: root,
+          XDG_CONFIG_HOME: resolve(root, ".config"),
+          XDG_DATA_HOME: resolve(root, ".local", "share"),
+          CLEVERFIT_CONFIG: value,
+        },
+        cwd: root,
+      });
+      expect(loaded.configFileLoaded).toBe(true);
+      expect(loaded.paths.configFile).toBe(configPath);
+    }
   });
 
   test("cleverfit init works with an empty CLEVERFIT_CONFIG", () => {

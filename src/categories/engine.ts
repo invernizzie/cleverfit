@@ -114,7 +114,7 @@ function offerVariant(offer: CatalogOffer): string | null {
 
 function isBatchLike(offer: CatalogOffer): boolean {
   const variant = offerVariant(offer)?.toLowerCase() ?? "";
-  return variant === "batch" || variant === "free";
+  return variant === "batch" || variant === "free" || offer.fundingClass === "free";
 }
 
 function computeFrontier(
@@ -152,7 +152,9 @@ function computeFrontier(
     if (offers.length === 0 && scope === "fundable") continue;
     const fundable = offers.filter((offer) => offer.fundable);
     const base = fundable.length > 0 ? fundable : offers;
-    const unvariant = base.filter((offer) => offerVariant(offer) === null);
+    const unvariant = base.filter(
+      (offer) => offerVariant(offer) === null && offer.fundingClass !== "free",
+    );
     const standard = unvariant.length > 0 ? unvariant : base.filter((offer) => !isBatchLike(offer));
     const anchorOffers = standard.length > 0 ? standard : base;
     let best: Row | null = null;
@@ -200,7 +202,9 @@ function computeFrontier(
     let best: { offer: CatalogOffer; value: number } | null = null;
     const fundable = top.offers.filter((offer) => offer.fundable);
     const base = fundable.length > 0 ? fundable : top.offers;
-    const unvariant = base.filter((offer) => offerVariant(offer) === null);
+    const unvariant = base.filter(
+      (offer) => offerVariant(offer) === null && offer.fundingClass !== "free",
+    );
     const standard = unvariant.length > 0 ? unvariant : base.filter((offer) => !isBatchLike(offer));
     const anchorOffers = standard.length > 0 ? standard : base;
     for (const offer of anchorOffers) {
@@ -237,6 +241,11 @@ function computeFrontier(
     if (!chosenOffer.fundable) {
       notes.push(
         "No fundable offer was available for this frontier; the anchor uses a reference-only offer.",
+      );
+    }
+    if (chosenOffer.fundingClass === "free") {
+      notes.push(
+        "No paid standard fundable offer was available; the relative ceiling falls back to a free offer.",
       );
     }
     if (variant !== null) {
@@ -518,7 +527,7 @@ function evidenceFor(candidate: Candidate, scoreName: string): string[] {
     );
   }
   evidence.push(
-    `Offer source ${candidate.offer.sourceId}, fetched ${candidate.offer.sourceFetchedAt.slice(0, 10)}.`,
+    `Offer ${candidate.offer.provider} ${candidate.offer.sourceNativeModelId} (catalog ${candidate.offer.id}), source adapter ${candidate.offer.sourceId}, fetched ${candidate.offer.sourceFetchedAt.slice(0, 10)}.`,
   );
   return evidence;
 }
@@ -529,6 +538,7 @@ function toEntry(candidate: Candidate, rank: number, scoreName: string): Categor
     modelId: candidate.model.id,
     modelName: candidate.model.name,
     offerId: candidate.offer.id,
+    offerNativeId: candidate.offer.sourceNativeModelId,
     provider: candidate.offer.provider,
     fundingSourceId: candidate.price.fundingSourceId,
     fundingClass: candidate.fundingClass,

@@ -91,9 +91,9 @@ export async function httpGet(url: string, options: HttpGetOptions): Promise<Htt
 
     if (isRetryableStatus(response.status) && attempt < maxAttempts - 1) {
       const retryAfter = retryAfterMs(response.headers);
-      if (response.status === 429 && retryAfter !== null && retryAfter > 120_000) {
+      if (retryAfter !== null && retryAfter > 120_000) {
         throw new RuntimeError(
-          `Rate limited by ${redactUrl(url)}; retry after ${Math.ceil(retryAfter / 1000)}s (the configured backoff cap is 120s)`,
+          `HTTP ${response.status} from ${redactUrl(url)} carries Retry-After ${Math.ceil(retryAfter / 1000)}s, above the hard-coded 120s retry cap; not retrying`,
         );
       }
       const delay = retryAfter ?? Math.min(500 * 2 ** attempt, 15_000);

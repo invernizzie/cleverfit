@@ -165,6 +165,7 @@ export interface CatalogModel {
 
 export interface CatalogOffer {
   id: string;
+  sourceNativeModelId: string;
   modelId: string;
   provider: string;
   providerName?: string;
@@ -387,6 +388,7 @@ export interface CategoryEntry {
   modelId: string;
   modelName: string;
   offerId: string;
+  offerNativeId: string;
   provider: string;
   fundingSourceId: string;
   fundingClass: FundingType;

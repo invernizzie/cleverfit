@@ -67,6 +67,7 @@ export interface SourceModel {
 export interface SourceOffer {
   sourceNativeModelId: string;
   provider: string;
+  variant?: string | null;     // for example batch or free
   fundingSourceId?: string;   // absent means "derive from config"
   currency: "USD";
   unit: "per_1m_tokens";
@@ -112,6 +113,7 @@ export interface SourceScore {
 - Respect the configured timeout and user agent.
 - Keep source-specific parsing in the adapter; the core sees only normalized data.
 - A malformed record is a warning and is skipped; it does not crash the run.
+- A model row with `status: "deprecated"` is skipped; the provider no longer serves it. The adapter records a summary warning with the skipped count.
 - Manual adapters read config and produce the same shapes with `provenance: "manual"`.
 - Paginate where the source paginates. The Artificial Analysis free API returns 200 models per page (four pages as of 2026-12-08); the adapter fetches every page and merges the results rather than assuming one page is the whole catalog. Four pages per refresh stays well inside the free tier's 100 requests per 24 hours. The live run on 2026-12-08 (UTC 2026-12-09) saw 782 models across four pages, 171 non-null headline Intelligence Index scores, and null coding and agentic indices for every model. The adapter records missing scores in coverage rather than inventing them.
 - Canonical ids are compared case-insensitively for identity grouping; the preferred display id is preserved. Names are never fuzzy-matched.
@@ -400,6 +402,7 @@ Data directory: `$XDG_DATA_HOME/cleverfit` by default, overridable.
           "rank": 1,
           "modelId": "deepseek/deepseek-v4.1-flash-1017",
           "offerId": "opencode-go/deepseek-v4.1-flash/go",
+          "offerNativeId": "deepseek-v4.1-flash",
           "fundingSourceId": "go",
           "score": 48.2,
           "speed": 75.0,
