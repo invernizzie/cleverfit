@@ -46,7 +46,7 @@ function offer(id: string, modelId: string, overrides: Partial<CatalogOffer> = {
   };
 }
 
-function score(modelId: string, value: number, speed = 60): CatalogScore {
+function score(modelId: string, value: number, speed: number | null = 60): CatalogScore {
   return {
     modelId,
     source: "test",
@@ -584,5 +584,146 @@ describe("category ordering and tie-breaks", () => {
     const first = evaluateCategories(config, fixture, profile);
     const second = evaluateCategories(config, fixture, profile);
     expect(second).toEqual(first);
+  });
+});
+
+describe("unknown speed under a positive speed floor", () => {
+  function speedFloorConfig(
+    selection: "best_score" | "lowest_price" | "fastest",
+    funding: Array<"payg" | "free"> = ["payg"],
+  ) {
+    return testConfig((value) => {
+      value.categories = [
+        {
+          id: "workhorse",
+          name: "Workhorse",
+          intendedUse: "test",
+          funding,
+          selection,
+          maxResults: 10,
+          minScore: null,
+          minSpeed: 40,
+          minContext: null,
+          minRateLimitRpm: null,
+          features: [],
+          excludeTraining: false,
+          requireZdr: false,
+          deniedRegions: [],
+          scoreDelta: null,
+          scoreFraction: null,
+          costCeiling: null,
+        },
+      ];
+      value.calibration.examples = {};
+    });
+  }
+
+  test("unknown speed passes a positive floor and can rank first on score", () => {
+    const config = speedFloorConfig("best_score");
+    const fixture = catalog(
+      [model("acme/unknown", "Unknown"), model("acme/known", "Known")],
+      [offer("payg/unknown", "acme/unknown"), offer("payg/known", "acme/known")],
+      [score("acme/unknown", 90, null), score("acme/known", 50, 120)],
+    );
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    const category = result.categories[0];
+    expect(category?.ranked.map((entry) => entry.modelId)).toEqual(["acme/unknown", "acme/known"]);
+    const top = category?.ranked[0];
+    expect(top?.speed).toBeNull();
+    expect(top?.evidence.join("\n")).toContain("unmeasured");
+    expect(top?.evidence.join("\n")).toContain("floor was not applied");
+  });
+
+  test("a known speed below the floor is still excluded", () => {
+    const config = speedFloorConfig("best_score");
+    const fixture = catalog(
+      [model("acme/slow", "Slow"), model("acme/unknown", "Unknown")],
+      [offer("payg/slow", "acme/slow"), offer("payg/unknown", "acme/unknown")],
+      [score("acme/slow", 90, 10), score("acme/unknown", 50, null)],
+    );
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    const category = result.categories[0];
+    expect(category?.ranked.map((entry) => entry.modelId)).toEqual(["acme/unknown"]);
+    expect(category?.excludedCount).toBe(1);
+    expect(
+      category?.exclusions.some(
+        (exclusion) =>
+          exclusion.modelId === "acme/slow" && exclusion.reason.includes("below the floor"),
+      ),
+    ).toBe(true);
+  });
+
+  test("unknown speed can rank first under lowest_price on price", () => {
+    const config = speedFloorConfig("lowest_price");
+    const fixture = catalog(
+      [model("acme/unknown", "Unknown"), model("acme/known", "Known")],
+      [
+        offer("payg/unknown", "acme/unknown", {
+          price: {
+            currency: "USD",
+            unit: "per_1m_tokens",
+            input: 0.05,
+            output: 0.1,
+            cacheRead: 0,
+            cacheWrite: 0,
+          },
+        }),
+        offer("payg/known", "acme/known"),
+      ],
+      [score("acme/unknown", 30, null), score("acme/known", 90, 120)],
+    );
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    expect(result.categories[0]?.ranked[0]?.modelId).toBe("acme/unknown");
+  });
+
+  test("unknown speed sorts last under fastest", () => {
+    const config = speedFloorConfig("fastest");
+    const fixture = catalog(
+      [model("acme/unknown", "Unknown"), model("acme/fast", "Fast"), model("acme/mid", "Mid")],
+      [
+        offer("payg/unknown", "acme/unknown"),
+        offer("payg/fast", "acme/fast"),
+        offer("payg/mid", "acme/mid"),
+      ],
+      [score("acme/unknown", 90, null), score("acme/fast", 50, 120), score("acme/mid", 60, 60)],
+    );
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    expect(result.categories[0]?.ranked.map((entry) => entry.modelId)).toEqual([
+      "acme/fast",
+      "acme/mid",
+      "acme/unknown",
+    ]);
+  });
+
+  test("an unknown-speed candidate can be the alternative for another funding class", () => {
+    const config = speedFloorConfig("best_score", ["payg", "free"]);
+    const freePrice = {
+      currency: "USD" as const,
+      unit: "per_1m_tokens" as const,
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+    };
+    const fixture = catalog(
+      [model("acme/known", "Known"), model("acme/unknown", "Unknown")],
+      [
+        offer("payg/known", "acme/known"),
+        offer("free/unknown", "acme/unknown", {
+          fundingClass: "free",
+          fundingSourceId: "free",
+          provider: "opencode",
+          price: freePrice,
+        }),
+      ],
+      [score("acme/known", 50, 120), score("acme/unknown", 80, null)],
+    );
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    const category = result.categories[0];
+    expect(category?.selectedFundingClass).toBe("payg");
+    const alternative = category?.alternatives.find((item) => item.fundingClass === "free");
+    expect(alternative?.entry.modelId).toBe("acme/unknown");
+    expect(alternative?.entry.speed).toBeNull();
+    expect(alternative?.entry.evidence.join("\n")).toContain("floor was not applied");
   });
 });

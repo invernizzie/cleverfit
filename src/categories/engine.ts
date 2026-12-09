@@ -366,13 +366,8 @@ function eligibilityFailure(
     }
   }
   if (thresholds.minSpeed !== null && thresholds.minSpeed > 0) {
-    if (score.speed === null) {
-      return {
-        dimension: "speed",
-        reason: `speed is unknown; category floor is ${thresholds.minSpeed} tokens/s`,
-      };
-    }
-    if (score.speed < thresholds.minSpeed) {
+    // An unmeasured (null) speed does not fail the floor; a known speed below it does.
+    if (score.speed !== null && score.speed < thresholds.minSpeed) {
       return {
         dimension: "speed",
         reason: `speed ${score.speed.toFixed(1)} tokens/s is below the floor ${thresholds.minSpeed}`,
@@ -484,7 +479,7 @@ function constraintsFor(offer: CatalogOffer): string[] {
   return result;
 }
 
-function evidenceFor(candidate: Candidate, scoreName: string): string[] {
+function evidenceFor(candidate: Candidate, scoreName: string, minSpeed: number | null): string[] {
   const evidence: string[] = [];
   if (candidate.score.score === null) {
     evidence.push(
@@ -497,8 +492,10 @@ function evidenceFor(candidate: Candidate, scoreName: string): string[] {
   }
   if (candidate.score.speed !== null) {
     evidence.push(`Speed ${candidate.score.speed.toFixed(1)} output tokens/s.`);
+  } else if (minSpeed !== null && minSpeed > 0) {
+    evidence.push("Speed is unmeasured; the category speed floor was not applied to it.");
   } else {
-    evidence.push("Speed is unknown.");
+    evidence.push("Speed is unmeasured.");
   }
   evidence.push(
     `List blended ${formatUsd(candidate.price.list.blended)}/1M; effective blended ${formatUsd(candidate.price.effective.blended)}/1M via ${candidate.fundingClass} funding "${candidate.price.fundingSourceId}".`,
@@ -532,7 +529,12 @@ function evidenceFor(candidate: Candidate, scoreName: string): string[] {
   return evidence;
 }
 
-function toEntry(candidate: Candidate, rank: number, scoreName: string): CategoryEntry {
+function toEntry(
+  candidate: Candidate,
+  rank: number,
+  scoreName: string,
+  minSpeed: number | null,
+): CategoryEntry {
   return {
     rank,
     modelId: candidate.model.id,
@@ -547,7 +549,7 @@ function toEntry(candidate: Candidate, rank: number, scoreName: string): Categor
     price: candidate.price,
     allowanceConsumption: candidate.price.allowanceConsumption,
     constraints: constraintsFor(candidate.offer),
-    evidence: evidenceFor(candidate, scoreName),
+    evidence: evidenceFor(candidate, scoreName, minSpeed),
   };
 }
 
@@ -706,7 +708,7 @@ export function evaluateCategories(
     }
 
     const ranked = rankedCandidates.map((candidate, index) =>
-      toEntry(candidate, index + 1, scoreName),
+      toEntry(candidate, index + 1, scoreName, thresholds.minSpeed),
     );
     allRanked.set(category.id, ranked);
     const alternatives: CategoryAlternative[] = [];
@@ -717,7 +719,11 @@ export function evaluateCategories(
       const best = bestPerModel(candidates).sort((a, b) =>
         compareCandidates(a, b, category.selection),
       )[0];
-      if (best) alternatives.push({ fundingClass, entry: toEntry(best, 1, scoreName) });
+      if (best)
+        alternatives.push({
+          fundingClass,
+          entry: toEntry(best, 1, scoreName, thresholds.minSpeed),
+        });
     }
 
     const exclusionList: CategoryExclusion[] = excluded

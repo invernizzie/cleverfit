@@ -78,7 +78,7 @@ All thresholds are configuration. Defaults are documented, visible in the report
 A candidate must satisfy:
 
 - **Score:** when the category sets a score floor, present and at or above it. A category may omit the score criterion; unscored models remain eligible and sort after scored models.
-- **Speed:** at or above the category floor when a speed is known. An unknown speed is treated as unknown, not as passing.
+- **Speed:** a known speed below the category floor fails. An unmeasured (unknown) speed does not fail the floor; the candidate must still clear the other criteria, and its evidence line says the speed is unmeasured and the floor was not applied to it.
 - **Context:** at least the category's minimum context when configured.
 - **Features:** tools, reasoning, structured output, modalities as required.
 - **Constraints:** training on request data, ZDR, region, and a configurable minimum rate limit (`min_rate_limit_rpm`), as configured.
@@ -137,7 +137,7 @@ Given the same catalog and config, the algorithm produces the same picks and ord
 - **Lexicographic funding preference can leave capability on the table.** A free model at the floor can beat a much stronger paid model. This is the stated product preference; the alternatives section makes the tradeoff visible for a manual override.
 - **Relative ceilings depend on the price basis.** A subscription-effective frontier price would make relative ceilings unrealistic; the engine defaults to the published list-price basis and names it.
 - **Gaming and marketing.** A high score is not a guarantee. The tool reports evidence, not a verdict.
-- **Unknown speed.** A model with no speed is not assumed fast. It must clear the category another way or be reported as unknown.
+- **Unknown speed.** A model with no measured speed is not assumed fast: unknown speed stays the lowest sentinel in speed comparisons, so it sorts last under `fastest` and loses speed tie-breaks. But unmeasured speed does not fail the speed floor — the model can rank on capability and effective price if it clears the other criteria, and its evidence line says the speed is unmeasured and the floor was not applied to it.
 
 ## Non-goal: routing
 
