@@ -181,7 +181,7 @@ async function runCheck(args: CliArgs, loaded: LoadedConfig): Promise<number> {
   if (args.json) {
     jsonPrint({ ...result, ok: result.ok });
   } else {
-    process.stdout.write(terminalSafe(renderCheckHuman(result)));
+    process.stdout.write(renderCheckHuman(result));
   }
   return result.exitCode;
 }
@@ -354,7 +354,8 @@ async function dispatch(args: CliArgs): Promise<number> {
   if (!["refresh", "report", "check", "usage", "sources"].includes(args.command)) {
     throw new UsageError(`Unknown command "${args.command}". Run \`cleverfit --help\`.`);
   }
-  const explicitConfigPath = args.configPath ?? process.env.CLEVERFIT_CONFIG ?? null;
+  const envConfigPath = process.env.CLEVERFIT_CONFIG?.trim() ? process.env.CLEVERFIT_CONFIG : null;
+  const explicitConfigPath = args.configPath ?? envConfigPath;
   const loaded = loadConfig({
     configPath: args.configPath,
     dataDir: args.dataDir,

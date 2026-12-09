@@ -287,15 +287,11 @@ export async function refreshSources(options: RefreshOptions): Promise<RefreshRe
         offerCount: data.offers.length,
         scoreCount: data.scores.length,
       });
-      if (isManual) {
-        if (!isDataEmpty(data)) readableSources += 1;
-      } else {
-        readableSources += 1;
-        if (isDataEmpty(data)) {
-          warnings.push(
-            `Source "${source.id}" returned a successful but empty catalog; no models, offers, or scores were normalized.`,
-          );
-        }
+      readableSources += 1;
+      if (!isManual && isDataEmpty(data)) {
+        warnings.push(
+          `Source "${source.id}" returned a successful but empty catalog; no models, offers, or scores were normalized.`,
+        );
       }
       sourceInputs.push({ sourceId: source.id, sourceKind: source.kind, status, data });
       if (!isManual && offline) {
@@ -320,6 +316,13 @@ export async function refreshSources(options: RefreshOptions): Promise<RefreshRe
   if (offline && usableSnapshots === 0) {
     throw new RuntimeError(
       `refresh --offline found no usable snapshots under ${loaded.paths.dataDir}; run \`cleverfit refresh\` online first.`,
+    );
+  }
+  const hasAnyData = sourceInputs.some((input) => !isDataEmpty(input.data));
+  const manualEnabled = enabled.some((source) => source.kind === "manual");
+  if (!hasAnyData && manualEnabled) {
+    warnings.push(
+      `Source "manual" returned a successful but empty catalog; no models, offers, or scores were configured.`,
     );
   }
   if (!offline && readableSources === 0) {

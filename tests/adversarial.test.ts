@@ -4,8 +4,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildCatalog } from "../src/catalog/build";
 import { evaluateCategories } from "../src/categories/engine";
+import { loadConfig } from "../src/config/load";
 import { parseConfig } from "../src/config/parse";
-import { checkSetup } from "../src/core/check";
+import { checkSetup, renderCheckHuman } from "../src/core/check";
 import { refreshSources } from "../src/core/refresh";
 import { generateReport } from "../src/core/report";
 import { resolveProfile } from "../src/pricing/profile";
@@ -463,7 +464,8 @@ describe("F3 usage shares round-trip", () => {
 
 describe("F4 injection", () => {
   test("escapes HTML and control sequences in Markdown and terminal output", async () => {
-    const hostile = "Evil <img src=x onerror=alert(1)> \u001b[31mPWNED\u001b[0m";
+    const hostile =
+      "Evil <img src=x onerror=alert(1)> \nFAKE HEADING LINE \u001b[31mPWNED\u001b[0m";
     const config = testConfig((value) => {
       value.manual.models = [
         {
@@ -523,13 +525,16 @@ describe("F4 injection", () => {
     expect(json).not.toContain("\u001b");
     expect(json).not.toContain("sk-real-sentinel-12345");
     expect(terminalSafe(hostile)).not.toContain("\u001b");
+    expect(terminalSafe("a\nb\tc")).toBe("a b c");
+    expect(markdown).not.toContain("\nFAKE HEADING LINE");
   });
 
   test("CLI human output contains no ANSI or OSC control sequences", async () => {
     const root = tempDir("adversarial-cli-injection");
     const configPath = resolve(root, "config.yaml");
     const dataDir = resolve(root, "data");
-    const hostileYaml = "Evil <img src=x onerror=alert(1)> \\u001b[31mPWNED\\u001b[0m";
+    const hostileYaml =
+      "Evil <img src=x onerror=alert(1)> \\nFAKE PICK LINE \\u001b[31mPWNED\\u001b[0m";
     writeFileSync(
       configPath,
       `sources:
@@ -545,7 +550,7 @@ funding:
       providers: [opencode]
 categories:
   - id: free
-    name: Free
+    name: "Free\\nFAKE CATEGORY LINE"
     intended_use: probe
     funding: [free]
     selection: best_score
@@ -591,6 +596,24 @@ manual:
     expect(report.exitCode).toBe(0);
     const stdout = report.stdout.toString();
     expect(stdout).not.toContain("\u001b");
+    const forged = stdout.split("\n").filter((line) => line.trim().startsWith("FAKE"));
+    expect(forged).toEqual([]);
+    expect(stdout).not.toContain("\nFAKE PICK LINE");
+    expect(stdout).not.toContain("\nFAKE CATEGORY LINE");
+  });
+  test("check terminal fields cannot forge lines with newlines", async () => {
+    const { dataDir, loaded, catalog: built } = await buildFixtureCatalog();
+    built.sources[0]!.error = "boom\nFAKE CHECK LINE";
+    built.warnings.push({
+      sourceId: "probe",
+      kind: "other",
+      detail: "warning\nFAKE WARNING LINE",
+    });
+    writeFileSync(resolve(dataDir, "catalog.json"), JSON.stringify(built));
+    const text = renderCheckHuman(checkSetup(loaded, false));
+    const forged = text.split("\n").filter((line) => line.trim().startsWith("FAKE"));
+    expect(forged).toEqual([]);
+    expect(text).not.toContain("\nFAKE");
   });
 });
 
@@ -656,6 +679,21 @@ describe("F5 path traversal boundaries", () => {
   });
 });
 
+describe("R2 old catalog compatibility", () => {
+  test("a schemaVersion 1 catalog without excludedOffers still works", async () => {
+    const { dataDir, loaded, catalog: built } = await buildFixtureCatalog();
+    const legacy = JSON.parse(JSON.stringify(built)) as Record<string, unknown>;
+    delete legacy.excludedOffers;
+    const counts = legacy.counts as Record<string, unknown>;
+    delete counts.excludedOffers;
+    writeFileSync(resolve(dataDir, "catalog.json"), JSON.stringify(legacy));
+    const check = checkSetup(loaded, false);
+    expect(check.catalogPresent).toBe(true);
+    const report = await generateReport({ loaded, clock: fixedClock(), noDiff: true });
+    expect(report.recommendations.categories.length).toBeGreaterThan(0);
+  });
+});
+
 describe("F6 coverage visibility", () => {
   test("invalid offers and catalog warnings appear in report and check", async () => {
     const config = manualConfig({
@@ -711,8 +749,30 @@ describe("F6 coverage visibility", () => {
 });
 
 describe("F7 manual funding for dedicated providers", () => {
-  test("an explicitly funded manual OpenRouter offer is fundable", async () => {
+  test("an explicitly funded manual OpenRouter offer is fundable beside the dedicated source", () => {
     const config = manualConfig({
+      sources: [
+        { id: "manual", kind: "manual", enabled: true },
+        {
+          id: "openrouter",
+          kind: "openrouter",
+          url: "https://example.test/api/v1/models",
+          enabled: true,
+        },
+      ],
+      funding: {
+        order: ["payg"],
+        sources: [
+          {
+            id: "openrouter",
+            type: "payg",
+            priority: 0,
+            provider: "openrouter",
+            authoritative_source: "openrouter",
+            fee_percent: 0,
+          },
+        ],
+      },
       manual: {
         models: [{ id: "acme/manual-openrouter", name: "Manual OpenRouter" }],
         offers: [
@@ -726,19 +786,54 @@ describe("F7 manual funding for dedicated providers", () => {
             cache_write: 0,
           },
         ],
-        scores: [
-          {
-            model_id: "acme/manual-openrouter",
-            score_name: "artificial_analysis_intelligence_index",
-            dimension: "headline",
-            score: 40,
-            speed: 100,
-          },
-        ],
+        scores: [],
       },
     });
-    const { catalog: built } = await refreshManual(config);
-    const offer = built.offers.find((item) => item.modelId === "acme/manual-openrouter");
+    const built = buildCatalog({
+      config,
+      sources: [
+        {
+          sourceId: "manual",
+          sourceKind: "manual",
+          status: STATUS,
+          data: {
+            models: [
+              {
+                sourceNativeId: "acme/manual-openrouter",
+                canonicalId: "acme/manual-openrouter",
+                name: "Manual OpenRouter",
+              },
+            ],
+            offers: [
+              {
+                sourceNativeModelId: "acme/manual-openrouter",
+                provider: "openrouter",
+                fundingSourceId: "openrouter",
+                price: {
+                  currency: "USD",
+                  unit: "per_1m_tokens",
+                  input: 1,
+                  output: 2,
+                  cacheRead: 0,
+                  cacheWrite: 0,
+                },
+                provenance: "manual",
+              },
+            ],
+            scores: [],
+            warnings: [],
+          },
+        },
+        {
+          sourceId: "openrouter",
+          sourceKind: "openrouter",
+          status: { ...STATUS, sourceId: "openrouter" },
+          data: { models: [], offers: [], scores: [], warnings: [] },
+        },
+      ],
+      generatedAt: "2026-01-02T00:00:00Z",
+    });
+    const offer = built.catalog.offers.find((item) => item.modelId === "acme/manual-openrouter");
     expect(offer?.fundable).toBe(true);
     expect(offer?.fundingSourceId).toBe("openrouter");
   });
@@ -937,6 +1032,36 @@ describe("F11 empty source usability", () => {
         })) as unknown as typeof fetch,
     });
     expect(result.catalog.offers.some((offer) => offer.modelId === "acme/manual")).toBe(true);
+  });
+});
+
+describe("R5 empty manual source", () => {
+  test("an empty manual-only refresh succeeds with an empty-catalog warning", async () => {
+    const config = testConfig((value) => {
+      value.sources = value.sources.filter((source) => source.id === "manual");
+    });
+    const dataDir = tempDir("empty-manual");
+    const loaded = loadedFor(config, dataDir);
+    const result = await refreshSources({ loaded, clock: fixedClock() });
+    expect(result.catalog.counts.models).toBe(0);
+    expect(result.warnings.join(" ")).toContain("empty catalog");
+  });
+});
+
+describe("R6 empty environment config path", () => {
+  test("an empty CLEVERFIT_CONFIG is treated as unset", () => {
+    const root = tempDir("empty-env-config");
+    const loaded = loadConfig({
+      env: {
+        HOME: root,
+        XDG_CONFIG_HOME: resolve(root, ".config"),
+        XDG_DATA_HOME: resolve(root, ".local", "share"),
+        CLEVERFIT_CONFIG: "",
+      },
+      cwd: root,
+    });
+    expect(loaded.configFileLoaded).toBe(false);
+    expect(loaded.paths.configFile).toBeNull();
   });
 });
 

@@ -25,14 +25,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Free funding now requires every explicit token class to be zero; cache-paid offers are priced through their actual funding path and flagged as estimates.
 - Negative context-tier prices, manual cache prices, and cache fallbacks are rejected at config load and in catalog validation.
 - Usage import normalizes rounded shares to sum exactly to one and round-trips through the profile loader.
-- Report cells and headings escape HTML and Markdown, terminal output strips ANSI/OSC control sequences, and source error bodies are sanitized.
+- Report cells and headings escape HTML and Markdown; terminal fields strip ANSI/OSC and replace CR/LF/tab; source error bodies are sanitized.
 - Source and profile ids are validated and snapshot/profile/latest pointers are contained to their data roots.
 - Catalog warnings and invalid-price offers appear in coverage and check diagnostics.
 - Explicitly funded manual offers are exempt from dedicated-adapter suppression.
-- The frontier price anchor uses a fundable standard interactive offer, names its variant, and never uses a reference-only or batch offer by default.
+- The frontier price anchor prefers a fundable unvariant standard interactive offer, discloses any variant fallback, and never uses a reference-only offer for a fundable frontier.
 - Alias cycles are rejected with the offending keys; self-maps are ignored.
 - Diff output tracks placements per category, reports new category membership as a new placement, and emits only real moves.
-- A successful empty source response exits 0 with an explicit warning; manual data counts as usable.
+- A successful empty source response exits 0 with an explicit warning; manual data and empty manual-only refreshes count as readable.
+- Old schemaVersion 1 catalogs without additive fields load with safe defaults instead of crashing.
+- An empty `CLEVERFIT_CONFIG` is treated as unset.
 - A missing explicit `--config` path is a config error naming the path.
 
 ### Notes

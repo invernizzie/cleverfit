@@ -73,9 +73,10 @@ describe("refresh pipeline", () => {
     expect(failed.warnings.join(" ")).toContain("failed");
   });
 
-  test("fails when every non-manual source is unreadable and no snapshot exists", async () => {
+  test("fails when no enabled source is readable and no snapshot exists", async () => {
     const dataDir = tempDir("refresh-all-failed");
     const config = onlyModelsDev();
+    config.sources = config.sources.filter((source) => source.kind !== "manual");
     const loaded = loadedFor(config, dataDir);
     await expect(
       refreshSources({

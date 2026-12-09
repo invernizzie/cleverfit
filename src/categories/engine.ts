@@ -152,7 +152,8 @@ function computeFrontier(
     if (offers.length === 0 && scope === "fundable") continue;
     const fundable = offers.filter((offer) => offer.fundable);
     const base = fundable.length > 0 ? fundable : offers;
-    const standard = base.filter((offer) => !isBatchLike(offer));
+    const unvariant = base.filter((offer) => offerVariant(offer) === null);
+    const standard = unvariant.length > 0 ? unvariant : base.filter((offer) => !isBatchLike(offer));
     const anchorOffers = standard.length > 0 ? standard : base;
     let best: Row | null = null;
     for (const offer of anchorOffers) {
@@ -199,7 +200,8 @@ function computeFrontier(
     let best: { offer: CatalogOffer; value: number } | null = null;
     const fundable = top.offers.filter((offer) => offer.fundable);
     const base = fundable.length > 0 ? fundable : top.offers;
-    const standard = base.filter((offer) => !isBatchLike(offer));
+    const unvariant = base.filter((offer) => offerVariant(offer) === null);
+    const standard = unvariant.length > 0 ? unvariant : base.filter((offer) => !isBatchLike(offer));
     const anchorOffers = standard.length > 0 ? standard : base;
     for (const offer of anchorOffers) {
       const price = effectivePrice(offer, ctx, top.model.name);
@@ -237,9 +239,9 @@ function computeFrontier(
         "No fundable offer was available for this frontier; the anchor uses a reference-only offer.",
       );
     }
-    if (variant === "batch" || variant === "free") {
+    if (variant !== null) {
       notes.push(
-        "No standard interactive fundable offer was available; the relative ceiling falls back to this variant.",
+        `No unvariant fundable offer was available; the relative ceiling falls back to the ${variant} variant.`,
       );
     }
   }

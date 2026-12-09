@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import type { LoadedConfig } from "../config/types";
 import { validateSourceKinds } from "../sources/registry";
 import type { Catalog } from "../types";
-import { daysBetween, formatPercent } from "../util/text";
+import { daysBetween, formatPercent, terminalField } from "../util/text";
 import { readCatalog } from "./report";
 
 export interface CheckSourceView {
@@ -205,8 +205,10 @@ export function checkSetup(loaded: LoadedConfig, strict: boolean, now = new Date
 export function renderCheckHuman(result: CheckResult): string {
   const lines: string[] = [];
   lines.push(`cleverfit check${result.strict ? " --strict" : ""}`);
-  lines.push(`Config: ${result.configFile ?? "(built-in defaults; no config file)"}`);
-  lines.push(`Data:   ${result.dataDir}`);
+  lines.push(
+    `Config: ${terminalField(result.configFile ?? "(built-in defaults; no config file)")}`,
+  );
+  lines.push(`Data:   ${terminalField(result.dataDir)}`);
   if (!result.catalogPresent) {
     lines.push("Catalog: missing or unusable");
   } else {
@@ -218,7 +220,7 @@ export function renderCheckHuman(result: CheckResult): string {
     lines.push("|---|---|---|---:|---|---|");
     for (const source of result.sources) {
       lines.push(
-        `| ${source.sourceId} | ${source.status}${source.stale ? " (stale)" : ""} | ${source.lastSuccessAt ?? "never"} | ${source.ageDays ?? "n/a"} | ${source.snapshot ?? "—"} | ${source.error ?? "—"} |`,
+        `| ${terminalField(source.sourceId)} | ${terminalField(source.status)}${source.stale ? " (stale)" : ""} | ${terminalField(source.lastSuccessAt ?? "never")} | ${source.ageDays ?? "n/a"} | ${terminalField(source.snapshot ?? "—")} | ${terminalField(source.error ?? "—")} |`,
       );
     }
     lines.push("");
@@ -236,12 +238,12 @@ export function renderCheckHuman(result: CheckResult): string {
   lines.push("");
   if (result.warnings.length > 0) {
     lines.push("Warnings:");
-    for (const warning of result.warnings) lines.push(`- ${warning}`);
+    for (const warning of result.warnings) lines.push(`- ${terminalField(warning)}`);
     lines.push("");
   }
   if (result.failures.length > 0) {
     lines.push("Failures:");
-    for (const failure of result.failures) lines.push(`- ${failure}`);
+    for (const failure of result.failures) lines.push(`- ${terminalField(failure)}`);
     lines.push("");
   }
   lines.push(result.ok ? "Status: ok" : "Status: failed");

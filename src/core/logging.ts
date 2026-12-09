@@ -1,4 +1,4 @@
-import { stripControlSequences } from "../util/text";
+import { terminalField } from "../util/text";
 
 export type LogLevel = "error" | "warn" | "info" | "debug";
 
@@ -28,7 +28,7 @@ export function redact(text: string, secrets: Iterable<string> = []): string {
     "$1[redacted]",
   );
   result = result.replace(/([?&](?:api[-_]?key|key|token)=)[^&\s]+/gi, "$1[redacted]");
-  return stripControlSequences(result);
+  return terminalField(result);
 }
 
 export class Logger {

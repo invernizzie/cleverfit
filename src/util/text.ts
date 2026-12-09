@@ -150,14 +150,24 @@ export function stripControlSequences(value: string): string {
   return value.replace(CONTROL_SEQUENCE, "").replace(CONTROL_CHARACTERS, "").replace(/\r/g, "");
 }
 
+/** Sanitize one terminal field: no newlines, tabs, control sequences, or extra whitespace. */
+export function terminalField(value: string): string {
+  return stripControlSequences(value)
+    .replace(/\r?\n|\r/g, " ")
+    .replace(/\t/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** @deprecated Use terminalField for data-derived terminal values. */
 export function terminalSafe(value: string): string {
-  return stripControlSequences(value);
+  return terminalField(value);
 }
 
 /** Escape data-derived text for Markdown cells, headings, and prose. */
 export function markdownInline(value: string): string {
   return stripControlSequences(value)
-    .replace(/\r?\n/g, " ")
+    .replace(/[\r\n\t]+/g, " ")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

@@ -129,7 +129,7 @@ The defaults were calibrated against the documented examples in a live run on 20
 | Workhorse | Score floor = median scored fundable paid offer; speed ≥ 40; effective blend ≤ $0.50/1M | DeepSeek V4.1 Flash 1017 placed in workhorse |
 | Almost-frontier | Score floor = max(frontier − 18, frontier × 0.70); speed ≥ 30; effective blend ≤ 12% of the frontier's published list blend | Kimi K3.1 Pro placed first |
 
-The live frontier was 65.00. Its standard interactive, fundable offer had a published list blend of $1.8740 per 1M tokens, so the almost-frontier floor resolved to 47.00 and the ceiling to $0.2249. The report names the anchor offer and variant, prints both the list-price basis and the frontier's effective price, and never anchors a fundable frontier on a reference-only or batch offer.
+The live frontier was 65.00. Its unvariant, standard interactive, fundable offer had a published list blend of $1.8740 per 1M tokens, so the almost-frontier floor resolved to 47.00 and the ceiling to $0.2249. The engine prefers an unvariant fundable offer; if none exists it falls back to a disclosed non-batch/non-free variant. It never anchors a fundable frontier on a reference-only offer, and the report names the anchor offer and variant.
 
 ## Testing
 

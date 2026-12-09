@@ -55,6 +55,22 @@ export function readCatalog(dataDir: string): Catalog {
   if (catalog?.schemaVersion !== 1 || !Array.isArray(catalog.models)) {
     throw new RuntimeError(`Catalog ${path} has an unsupported schema version`);
   }
+  // Additive fields introduced after the first schemaVersion 1 catalogs.
+  catalog.excludedOffers ??= [];
+  catalog.warnings ??= [];
+  catalog.unmatchedBenchmarks ??= [];
+  catalog.scores ??= [];
+  catalog.counts ??= {
+    models: catalog.models.length,
+    offers: catalog.offers?.length ?? 0,
+    fundableOffers: 0,
+    referenceOnlyOffers: 0,
+    excludedOffers: 0,
+    scores: 0,
+    unresolved: 0,
+    unscoredModels: 0,
+  };
+  catalog.counts.excludedOffers ??= catalog.excludedOffers.length;
   return catalog;
 }
 
