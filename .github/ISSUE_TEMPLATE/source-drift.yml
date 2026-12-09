@@ -1,0 +1,46 @@
+name: Source drift
+description: Report a source response that no longer matches the adapter
+title: "source drift: "
+labels: ["source-drift"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form when a configured source changes its response shape, prices, or pagination.
+        Do not paste API keys or personal usage data.
+  - type: input
+    id: source
+    attributes:
+      label: Source id
+      description: The `sources[].id` from your configuration, for example `openrouter` or `artificial-analysis`.
+      placeholder: openrouter
+    validations:
+      required: true
+  - type: textarea
+    id: symptom
+    attributes:
+      label: What changed
+      description: Include the command, the warning or error, and the normalized counts if available.
+      placeholder: |
+        `cleverfit sources test openrouter` now reports 0 offers.
+        The response contains a new `pricing` shape.
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Minimal response sample
+      description: Redact keys, headers, and personal data. A shortened JSON snippet is enough.
+      render: json
+  - type: input
+    id: version
+    attributes:
+      label: cleverfit version
+      placeholder: 0.1.0
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: This report contains no API keys, prompts, messages, or personal usage data.
+          required: true

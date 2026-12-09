@@ -1,0 +1,158 @@
+{
+  "opencode": {
+    "id": "opencode",
+    "name": "OpenCode",
+    "models": {
+      "free-model": {
+        "id": "free-model",
+        "name": "Free Model",
+        "family": "acme",
+        "tool_call": true,
+        "structured_output": true,
+        "release_date": "2026-01-01",
+        "open_weights": false,
+        "limit": {
+          "context": 200000,
+          "output": 32000
+        },
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "cost": {
+          "input": 0,
+          "output": 0,
+          "cache_read": 0
+        },
+        "canonical_model_id": "acme/free-model"
+      },
+      "paid-model": {
+        "id": "paid-model",
+        "name": "Paid Model",
+        "tool_call": true,
+        "release_date": "2026-02-01",
+        "limit": {
+          "context": 200000,
+          "output": 32000
+        },
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "cost": {
+          "input": 0.1,
+          "output": 0.4,
+          "cache_read": 0.01,
+          "tiers": [
+            {
+              "input": 0.2,
+              "output": 0.8,
+              "cache_read": 0.02,
+              "tier": {
+                "type": "context",
+                "size": 100000
+              }
+            }
+          ]
+        },
+        "canonical_model_id": "acme/paid-model"
+      },
+      "deprecated-free": {
+        "id": "deprecated-free",
+        "name": "Deprecated Free",
+        "status": "deprecated",
+        "family": "acme",
+        "tool_call": true,
+        "release_date": "2026-01-01",
+        "open_weights": false,
+        "limit": {
+          "context": 100000,
+          "output": 10000
+        },
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "cost": {
+          "input": 0,
+          "output": 0,
+          "cache_read": 0
+        },
+        "canonical_model_id": "acme/go-model"
+      }
+    }
+  },
+  "openrouter": {
+    "id": "openrouter",
+    "name": "OpenRouter",
+    "models": {
+      "acme/go-model": {
+        "id": "acme/go-model",
+        "name": "Go Model",
+        "tool_call": true,
+        "limit": {
+          "context": 200000,
+          "output": 32000
+        },
+        "cost": {
+          "input": 0.2,
+          "output": 0.8,
+          "cache_read": 0.02
+        },
+        "canonical_model_id": "acme/go-model"
+      }
+    }
+  },
+  "opencode-go": {
+    "id": "opencode-go",
+    "name": "OpenCode Go",
+    "models": {
+      "go-model": {
+        "id": "go-model",
+        "name": "Go Model",
+        "limit": {
+          "context": 200000,
+          "output": 32000
+        },
+        "cost": {
+          "input": 0.15,
+          "output": 0.6,
+          "cache_read": 0.003
+        },
+        "canonical_model_id": "acme/go-model"
+      }
+    }
+  },
+  "other": {
+    "id": "other",
+    "name": "Other Gateway",
+    "models": {
+      "unfunded": {
+        "id": "unfunded",
+        "name": "Unfunded Model",
+        "limit": {
+          "context": 100000,
+          "output": 16000
+        },
+        "cost": {
+          "input": 1,
+          "output": 2
+        },
+        "canonical_model_id": "acme/unfunded-model"
+      }
+    }
+  }
+}

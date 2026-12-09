@@ -1,6 +1,6 @@
 # cleverfit architecture
 
-This directory is the durable technical reference for cleverfit. Requirements live in `openspec/`; this directory explains how the system is shaped, why, and where it is allowed to change.
+This directory is the durable technical reference for cleverfit. Requirements live in `openspec/specs/` and `openspec/changes/`; this directory explains how the system is shaped, why, and where it is allowed to change.
 
 ## What cleverfit is
 
@@ -76,6 +76,8 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 - Funding priority never overrides a capability or eligibility failure.
 - Funding-class selection within a category is lexicographic: free, then subscription, then pay-as-you-go. A subscription-included offer is favored over paying again through PAYG for the same model.
 - Category definitions are configuration; the engine has no hardcoded category names or criteria.
+- Each category result names the offer provider and source-native offer id, so a free Console variant is not confused with a paid Go model.
+- models.dev rows marked `deprecated` are skipped; the provider no longer serves them.
 - Every user-editable setting is represented in the YAML configuration file.
 - Relative category ceilings use the frontier's published list-price blend, not its subscription-effective blend.
 - Subscription allowance consumption is exclusive-use; alternative recommendations are never summed into one portfolio figure.
@@ -116,8 +118,16 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 - Fixture tests for every source adapter using small checked-in JSON files.
 - A golden report test over a fixed catalog.
 - CLI integration tests with `refresh --offline` and `report` against fixtures.
+- Privacy checks that reports, profiles, and JSON contain no prompts, messages, or keys.
 - Optional live contract tests behind `CLEVERFIT_LIVE=1`; never required in CI.
 - CI runs typecheck, lint, unit tests, integration tests, and a production build with no network.
+
+The live verification on 2026-12-08 (UTC 2026-12-09) exercised all four Artificial Analysis pages (782 models, 171 non-null headline scores). The free tier returned null coding and agentic indices for every model; the report records that as missing coverage. The same run calibrated the default almost-frontier thresholds against the documented examples.
+
+## Known v0.1 follow-ups
+
+- **R7 huge finite price bound:** add an upper sanity bound for finite prices; `1e308` currently overflows arithmetic and renders as `n/a`.
+- **R8 dropped category placements:** the diff reports new placements and real rank moves, but does not yet report a model that leaves one category while remaining in another.
 
 ## Reading guide
 

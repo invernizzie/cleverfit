@@ -4,7 +4,7 @@ The category engine answers the product question: for each capability category, 
 
 ## Score source
 
-The default capability score is the Artificial Analysis headline Intelligence Index. The free API exposes the headline index, median speed, and several specialist indices (finance and accounting, strategy and operations, legal, healthcare, engineering, economics) where available. The coding and agentic indices are null on the free tier as of 2026-12-08, verified across all four pages (781 models). The API paginates 200 models per page across four pages; the adapter fetches all of them.
+The default capability score is the Artificial Analysis headline Intelligence Index. The free API exposes the headline index, median speed, and several specialist indices (finance and accounting, strategy and operations, legal, healthcare, engineering, economics) where available. The API paginates 200 models per page across four pages. On 2026-12-08 (UTC 2026-12-09) the live run saw four pages and 782 models; 171 carried a non-null headline score, and the coding and agentic indices were null for every model. The adapter fetches all pages and records missing scores as unknown.
 
 The engine therefore supports two score layers:
 
@@ -29,8 +29,9 @@ The frontier is a capability reference, not a recommendation. The recommended mo
 Relative ceilings are computed from the frontier's **published list-price blend**, regardless of which funding path the user would use. A subscription-included offer is still favored in the funding-class selection; the ceiling is a capability-cost reference, not a funding decision. A $100 monthly allowance can make the effective frontier price a fraction of list; applying a 10% ceiling to that fraction would produce a target no paid model can meet. The published list-price basis keeps the category meaningful.
 
 - Default: `frontier_price_basis = "list"`.
+- The anchor offer must be fundable. The engine prefers an unvariant standard interactive offer. If no unvariant offer exists, it falls back to a non-batch/non-free variant; if only a variant is available, the report names the fallback variant and the threshold note carries the same caveat.
 - Fallback: if the frontier has no published list price, use its subscription-effective price and say so.
-- The report always shows both the list-price basis and the frontier's subscription-effective price when one exists.
+- The report always shows both the list-price basis and the frontier's subscription-effective price when one exists. It prints the anchor offer id and variant, and each relative threshold note names the basis offer.
 
 ## Categories
 
@@ -38,7 +39,7 @@ Categories are a configuration list, not a fixed enum. They are independent; the
 
 ### Free (default)
 
-Funding type `free`. The category answers "what is the best free model available?"
+Funding type `free`. The category answers "what is the best free model available?" In the shipped configuration it covers the OpenCode Console provider (`opencode`) and OpenRouter, not `opencode-go`; Go included models are `subscription:go` offers.
 
 - Default intended use: the best no-cost option for low-stakes or budget-sensitive work.
 - Score: no score criterion by default; unscored free models are eligible and sort after scored models.
@@ -64,9 +65,10 @@ The everyday category.
 Near-frontier capability at a fraction of the frontier's cost.
 
 - Default intended use: near-frontier capability for demanding work at a fraction of the frontier's cost.
-- Eligibility: score at or above `frontierScore - delta` (default 5 points or 90% of the frontier, whichever is tighter), speed floor, features and constraints.
-- Cost ceiling: `frontierBlendedPrice * ratio` (default 0.10).
+- Eligibility: score at or above `max(frontierScore - 18, frontierScore * 0.70)`, speed floor 30, features and constraints.
+- Cost ceiling: `frontierListBlendedPrice * 0.12`.
 - Selection: highest score under the ceiling; tie-break lower effective price.
+- These defaults were calibrated on 2026-12-08 so the documented Kimi K3.1 Pro example qualifies. The live frontier scored 65.00. Its standard interactive fundable offer had a published list blend of $1.8740 per 1M tokens, producing a score floor of 47.00 and a ceiling of $0.2249. The engine prefers an unvariant fundable offer; a reference-only offer never anchors a fundable frontier, and any variant fallback is disclosed with the offer and threshold note.
 - If no model qualifies, report the closest candidates and the failing dimension (score, price, or speed).
 
 All thresholds are configuration. Defaults are documented, visible in the report, and calibrated against example models.
@@ -79,7 +81,7 @@ A candidate must satisfy:
 - **Speed:** at or above the category floor when a speed is known. An unknown speed is treated as unknown, not as passing.
 - **Context:** at least the category's minimum context when configured.
 - **Features:** tools, reasoning, structured output, modalities as required.
-- **Constraints:** training on request data, ZDR, region, rate limits, as configured.
+- **Constraints:** training on request data, ZDR, region, and a configurable minimum rate limit (`min_rate_limit_rpm`), as configured.
 
 Excluded candidates are listed in coverage with the failing reason. They are not silently dropped.
 
@@ -116,10 +118,9 @@ The report includes a calibration table:
 
 | Example | Expected category | Current placement | Score | Effective price |
 |---|---|---|---|---|
-| DeepSeek V4.1 Flash | workhorse | workhorse | ... | ... |
-| GLM 5.3 Flash | workhorse | workhorse | ... | ... |
-| Kimi K3.1 Pro | almost-frontier | almost-frontier | ... | ... |
-| Best free model | free | free | ... | ... |
+| DeepSeek V4.1 Flash | workhorse | workhorse (#2 on 2026-12-09 UTC) | 32.0 | $0.0000 (Console free variant) |
+| Kimi K3.1 Pro | almost-frontier | almost-frontier (#1 on 2026-12-09 UTC) | 47.0 | $0.0990 (Go subscription) |
+| Best free model | free | free (#1 on 2026-12-09 UTC) | 41.0 | $0.0000 (Console free variant) |
 
 Examples are configuration, not hardcoded model names. The table shows whether the active thresholds reproduce the intended shape. A threshold change appears in the diff.
 

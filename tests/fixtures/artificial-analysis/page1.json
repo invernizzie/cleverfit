@@ -1,0 +1,62 @@
+{
+  "tier": "free",
+  "intelligence_index_version": 5,
+  "pagination": { "page": 1, "page_size": 2, "total_pages": 2, "has_more": true },
+  "data": [
+    {
+      "id": "aa-go-model",
+      "name": "Go Model",
+      "slug": "go-model",
+      "release_date": "2026-01-15",
+      "model_creator": { "id": "acme", "name": "Acme", "color": "#000000" },
+      "evaluations": {
+        "artificial_analysis_intelligence_index": 45,
+        "artificial_analysis_coding_index": null,
+        "artificial_analysis_agentic_index": null,
+        "artificial_analysis_finance_and_accounting_index": 40,
+        "artificial_analysis_strategy_and_ops_index": null,
+        "artificial_analysis_legal_index": null,
+        "artificial_analysis_healthcare_and_medical_index": null,
+        "artificial_analysis_engineering_index": null,
+        "artificial_analysis_economics_index": null
+      },
+      "pricing": {
+        "price_1m_input_tokens": 0.15,
+        "price_1m_output_tokens": 0.6,
+        "price_1m_cache_hit_tokens": 0.003,
+        "price_1m_cache_write_tokens": null
+      },
+      "performance": {
+        "median_output_tokens_per_second": 80,
+        "median_time_to_first_token_seconds": 1,
+        "median_time_to_first_answer_token_seconds": 2,
+        "median_end_to_end_response_time_seconds": 3
+      }
+    },
+    {
+      "id": "aa-unfunded",
+      "name": "Unfunded Model",
+      "slug": "unfunded-model",
+      "release_date": "2026-01-01",
+      "model_creator": { "id": "acme", "name": "Acme", "color": "#000000" },
+      "evaluations": {
+        "artificial_analysis_intelligence_index": 90,
+        "artificial_analysis_coding_index": null,
+        "artificial_analysis_agentic_index": null,
+        "artificial_analysis_finance_and_accounting_index": null,
+        "artificial_analysis_strategy_and_ops_index": null,
+        "artificial_analysis_legal_index": null,
+        "artificial_analysis_healthcare_and_medical_index": null,
+        "artificial_analysis_engineering_index": null,
+        "artificial_analysis_economics_index": null
+      },
+      "pricing": {
+        "price_1m_input_tokens": 1,
+        "price_1m_output_tokens": 2,
+        "price_1m_cache_hit_tokens": null,
+        "price_1m_cache_write_tokens": null
+      },
+      "performance": { "median_output_tokens_per_second": 100 }
+    }
+  ]
+}

@@ -3,9 +3,12 @@
 # Copy this to $XDG_CONFIG_HOME/cleverfit/config.yaml and edit.
 # This file is the complete user-editable configuration. It is plain YAML with
 # stable keys, intended to be read and edited directly by an agent. There is no
-# hidden settings store.
+# hidden settings store or database.
 # Never commit a real configuration: subscription terms, plan prices, and keys
 # are user data.
+#
+# Resolution order: command-line flags, environment, this file, built-in defaults.
+# Unknown keys are configuration errors (except keys prefixed with "x-").
 
 general:
   currency: USD
@@ -20,11 +23,15 @@ network:
 catalog:
   frontier_scope: fundable          # or "all"
   frontier_price_basis: list        # or "effective"
+  score_name: artificial_analysis_intelligence_index
 
 pricing:
-  cache_read_unknown: fraction      # or "input" / "exclude" / "manual"
+  cache_read_unknown: fraction      # fraction / input / exclude / manual
   cache_read_fraction: 0.10         # 10% of input price; most common observed ratio
-  cache_write_unknown: input        # or "exclude" / "manual"
+  cache_read_manual: null           # used only when cache_read_unknown is "manual"
+  cache_write_unknown: input        # or "fraction" / "exclude" / "manual"
+  cache_write_fraction: 0.50        # used only when cache_write_unknown is "fraction"
+  cache_write_manual: null          # used only when cache_write_unknown is "manual"
 
 sources:
   - id: modelsdev
@@ -60,6 +67,7 @@ funding:
       provider: opencode-go
       authoritative_source: opencode-go
       plan: go
+      # Allowances come from the source per model and plan; they are not uniform.
       plan_price_usd: 10
       period: month
       allowance_source: api
@@ -72,7 +80,9 @@ funding:
       priority: 2
 
 # Workload shares are configuration. cleverfit computes the blended price from
-# these shares; a provider-published blended price is never assumed.
+# these shares; a provider-published blended price is never assumed. Shares must
+# sum to 1. The monthly token volume is a documented example until `usage import`
+# writes a local profile under <data-dir>/profiles/<id>.json.
 workloads:
   agentic-coding:
     input: 0.10
@@ -91,29 +101,42 @@ workloads:
     cache_read: 0.05
     cache_write: 0.00
     context_p95: 32000
+    monthly:
+      input_tokens: 6500000
+      output_tokens: 3000000
+      cache_read_tokens: 500000
+      cache_write_tokens: 0
 
 # Categories are a configurable list. They are independent, and their order here
 # is presentation order, not a ranking. The three below are the default examples;
 # rename them, change their capability and economics criteria, add, or remove
 # categories. Every numeric criterion is configurable per category. The engine
 # evaluates exactly what is defined here.
+#
+# min_score may be a number, null (no score criterion), or the derivation name
+# "median_fundable_paid" (median score of scored fundable subscription/PAYG
+# offers). A category with no score criterion keeps unscored models eligible and
+# sorts them after scored models.
 categories:
   - id: free
     name: Free
     intended_use: "Best no-cost option for low-stakes work"
     funding: [free]
     selection: best_score
-    # no min_score: score is not required; unscored free models are eligible
+    min_score: null
     min_speed: 0
+    min_rate_limit_rpm: null   # optional numeric constraint; comments are ignored
     max_results: 10
+    # no cost ceiling: the free class is $0 by definition
   - id: workhorse
     name: Workhorse
     intended_use: "Everyday work; good capability, speed, and low cost"
     funding: [free, subscription, payg]
     selection: best_score_under_ceiling
+    min_score: median_fundable_paid
     min_speed: 40
+    min_rate_limit_rpm: null
     max_results: 10
-    # min_score omitted -> median of scored fundable paid offers
     cost_ceiling:
       kind: absolute
       usd_per_1m_blended: 0.50
@@ -122,12 +145,15 @@ categories:
     intended_use: "Near-frontier capability at a fraction of the frontier cost"
     funding: [free, subscription, payg]
     selection: best_score_under_ceiling
-    min_speed: 40
+    min_score: null
+    min_speed: 30
+    min_rate_limit_rpm: null
     max_results: 10
-    score_delta: 5
+    score_delta: 18             # score floor = max(frontier - delta, frontier * fraction)
+    score_fraction: 0.70        # calibrated so the documented Kimi K3.1 Pro example qualifies
     cost_ceiling:
       kind: fraction_of_frontier
-      ratio: 0.10
+      ratio: 0.12               # calibrated from the frontier's published list-price blend
 
 calibration:
   examples:
@@ -140,8 +166,66 @@ calibration:
 coverage:
   price_change_threshold_percent: 2
   snapshot_freshness_days: 14
+  max_items_per_section: 100
 
 output:
   dir: ""                # empty means $XDG_DATA_HOME/cleverfit/reports
   write_json: true
   write_diff: true         # optional standalone diff.md; the report always includes the diff section
+
+# Manual offers and scores use the same normalized shapes as API sources. Use this
+# for subscriptions without a public API or local benchmark scores. Prices are USD
+# per 1M tokens; per-1K units are rejected. Set funding_source to a configured
+# funding source id, or leave it out and let provider coverage decide. A manual
+# offer with an explicit funding_source is exempt from dedicated-adapter
+# suppression, so it can add a model or price the dedicated API does not list.
+manual:
+  models: []
+  # - id: example/model
+  #   name: Example Model
+  #   family: example
+  #   creator: Example
+  #   release_date: "2026-01-01"
+  #   open_weights: false
+  #   context_window: 200000
+  #   max_output: 64000
+  #   modalities: { input: [text], output: [text] }
+  offers: []
+  # - model_id: example/model
+  #   provider: example-provider
+  #   funding_source: example-sub
+  #   currency: USD
+  #   unit: per_1m_tokens
+  #   input: 1.00
+  #   output: 2.00
+  #   cache_read: 0.10
+  #   cache_write: null
+  #   allowance: { kind: per_model_monthly_usd, amount: 50, plan: example }
+  #   constraints: { training: false, zdr: true, limited_regions: false }
+  scores: []
+  # - model_id: example/model
+  #   score_name: artificial_analysis_intelligence_index
+  #   dimension: headline
+  #   score: 40
+  #   speed: 80
+  #   fetched_at: "2026-12-08T00:00:00Z"
+
+# Optional local benchmark score files. JSON only in v1. Each file is an array of
+# rows (or an object with a "scores" array) containing model_id, score, and
+# optionally score_name, dimension, speed, and fetched_at.
+benchmarks: []
+# - path: ./benchmarks/coding.json
+#   source: local-benchmark
+#   score_name: coding
+#   dimension: coding
+#   format: json
+
+# Exact aliases only. Keys may be canonical ids, source-native ids, or
+# "<source-id>:<native-id>"; values are the canonical model id. There is no fuzzy
+# matching and no automatic merge.
+aliases:
+  # Calibrated identity fixes for live catalog variants that have no canonical id.
+  opencode/ling-3.0-tiny-free: inclusionai/ling-3.0-tiny
+  opencode-go/step-5: stepfun/step-5
+  opencode-go:step-5: stepfun/step-5
+  # "artificial-analysis:deepseek-v4-1-flash-1017-max": deepseek/deepseek-v4.1-flash-1017

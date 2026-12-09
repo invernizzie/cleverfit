@@ -67,6 +67,7 @@ export interface SourceModel {
 export interface SourceOffer {
   sourceNativeModelId: string;
   provider: string;
+  variant?: string | null;     // for example batch or free
   fundingSourceId?: string;   // absent means "derive from config"
   currency: "USD";
   unit: "per_1m_tokens";
@@ -112,8 +113,10 @@ export interface SourceScore {
 - Respect the configured timeout and user agent.
 - Keep source-specific parsing in the adapter; the core sees only normalized data.
 - A malformed record is a warning and is skipped; it does not crash the run.
+- A model row with `status: "deprecated"` is skipped; the provider no longer serves it. The adapter records a summary warning with the skipped count.
 - Manual adapters read config and produce the same shapes with `provenance: "manual"`.
-- Paginate where the source paginates. The Artificial Analysis free API returns 200 models per page (four pages as of 2026-12-08); the adapter fetches every page and merges the results rather than assuming one page is the whole catalog. Four pages per refresh stays well inside the free tier's 100 requests per 24 hours. The free tier's coding and agentic indices were null across all four pages (781 models) on 2026-12-08; the adapter records missing scores in coverage rather than inventing them.
+- Paginate where the source paginates. The Artificial Analysis free API returns 200 models per page (four pages as of 2026-12-08); the adapter fetches every page and merges the results rather than assuming one page is the whole catalog. Four pages per refresh stays well inside the free tier's 100 requests per 24 hours. The live run on 2026-12-08 (UTC 2026-12-09) saw 782 models across four pages, 171 non-null headline Intelligence Index scores, and null coding and agentic indices for every model. The adapter records missing scores in coverage rather than inventing them.
+- Canonical ids are compared case-insensitively for identity grouping; the preferred display id is preserved. Names are never fuzzy-matched.
 
 ## Configuration
 
@@ -146,11 +149,15 @@ network:
 catalog:
   frontier_scope: fundable          # or "all"
   frontier_price_basis: list        # or "effective"
+  score_name: artificial_analysis_intelligence_index
 
 pricing:
   cache_read_unknown: fraction      # or "input" / "exclude" / "manual"
   cache_read_fraction: 0.10         # 10% of input price; most common observed ratio
-  cache_write_unknown: input        # or "exclude" / "manual"
+  cache_read_manual: null           # used only when cache_read_unknown is "manual"
+  cache_write_unknown: input        # or "fraction" / "exclude" / "manual"
+  cache_write_fraction: 0.50
+  cache_write_manual: null
 
 sources:
   - id: modelsdev
@@ -229,17 +236,19 @@ categories:
     intended_use: "Best no-cost option for low-stakes work"
     funding: [free]
     selection: best_score
-    # no min_score: score is not required; unscored free models are eligible
+    min_score: null                 # no score criterion; unscored free models are eligible
     min_speed: 0
+    min_rate_limit_rpm: null
     max_results: 10
   - id: workhorse
     name: Workhorse
     intended_use: "Everyday work; good capability, speed, and low cost"
     funding: [free, subscription, payg]
     selection: best_score_under_ceiling
+    min_score: median_fundable_paid  # median of scored fundable paid offers
     min_speed: 40
+    min_rate_limit_rpm: null
     max_results: 10
-    # min_score omitted -> median of scored fundable paid offers
     cost_ceiling:
       kind: absolute
       usd_per_1m_blended: 0.50
@@ -248,12 +257,15 @@ categories:
     intended_use: "Near-frontier capability at a fraction of the frontier cost"
     funding: [free, subscription, payg]
     selection: best_score_under_ceiling
-    min_speed: 40
+    min_score: null
+    min_speed: 30
+    min_rate_limit_rpm: null
     max_results: 10
-    score_delta: 5
+    score_delta: 18                 # floor = max(frontier - 18, frontier * 0.70)
+    score_fraction: 0.70
     cost_ceiling:
       kind: fraction_of_frontier
-      ratio: 0.10
+      ratio: 0.12
 
 calibration:
   examples:
@@ -266,11 +278,30 @@ calibration:
 coverage:
   price_change_threshold_percent: 2
   snapshot_freshness_days: 14
+  max_items_per_section: 100
 
 output:
   dir: ""                # empty means $XDG_DATA_HOME/cleverfit/reports
   write_json: true
   write_diff: true
+
+# Optional manual offers/scores use the same normalized shapes, provenance "manual".
+manual:
+  models: []
+  offers: []
+  scores: []
+
+# Optional local benchmark JSON files.
+benchmarks: []
+# - path: ./benchmarks/coding.json
+#   source: local-benchmark
+#   score_name: coding
+#   dimension: coding
+#   format: json
+
+# Exact aliases only; keys may be canonical ids, source-native ids, or
+# "<source-id>:<native-id>".
+aliases: {}
 ```
 
 ### Configuration rules
@@ -283,7 +314,7 @@ output:
 - Cache-read fallback defaults to 10% of input; cache-write fallback defaults to input.
 - Workload shares must sum to 1 within tolerance.
 - Categories must reference known funding sources.
-- A provider with a dedicated adapter must name it in `authoritative_source`; general catalogs then supply metadata only, and duplicate fundable offers are refused.
+- A provider with a dedicated adapter must name it in `authoritative_source`; general catalogs then supply metadata only, and duplicate fundable offers are refused. A manual offer with an explicit `funding_source` is exempt from this suppression so it can add a model or price the dedicated API does not list.
 - A funding source without `authoritative_source` may fund offers from any enabled source whose provider it names.
 - A subscription with no plan price or no allowance is valid but its effective price is unavailable; the report says so.
 - API keys are never written to config. The config names the environment variable.
@@ -371,6 +402,7 @@ Data directory: `$XDG_DATA_HOME/cleverfit` by default, overridable.
           "rank": 1,
           "modelId": "deepseek/deepseek-v4.1-flash-1017",
           "offerId": "opencode-go/deepseek-v4.1-flash/go",
+          "offerNativeId": "deepseek-v4.1-flash",
           "fundingSourceId": "go",
           "score": 48.2,
           "speed": 75.0,

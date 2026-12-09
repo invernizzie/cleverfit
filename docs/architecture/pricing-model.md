@@ -20,7 +20,7 @@ The configured order defaults to:
 
 Priority is applied **after** capability and eligibility. A free model that cannot do the job does not win. Within a funding class, offers are ranked by the category rule (usually score first, then effective price, then speed). If the same model is available through a subscription and through PAYG, the subscription offer is favored because the plan is already paid; PAYG would add a charge.
 
-The hierarchy is a preference, not a claim that a subscription token is free. A subscription token consumes a finite allowance, which the report shows.
+The hierarchy is a preference, not a claim that a subscription token is free. A subscription token consumes a finite allowance, which the report shows. In the shipped configuration the `free` source covers the OpenCode Console provider (`opencode`) and OpenRouter, not `opencode-go`. Go included models are `subscription:go` offers with a monthly allowance.
 
 ## Pay-as-you-go
 
@@ -42,7 +42,7 @@ allowanceConsumption = monthlyListUsage(profile) / monthlyAllowance
 - `monthlyListUsage` is the list-price cost of one month of the selected workload profile for that model, including cache classes.
 - A consumption value above 1.0 means the subscription alone cannot carry that model at that volume. The report flags it.
 - If the allowance is missing or zero, the subscription price is **unavailable**, not zero.
-- Allowances are read for the selected plan from the source or manual config. One plan's allowance is never derived from another by a uniform multiplier.
+- Allowances are read for the selected plan from the source or manual config. One plan's allowance is never derived from another by a uniform multiplier. OpenCode Go publishes a different per-model allowance on each plan. On 2026-12-08 the live `go` plan values ranged from $10 to $200 per model; `go-plus` ranged from $40 to $400 and `go-teams` from $15 to $205, both with different per-model shapes. Three models had no published allowance. cleverfit reads the selected plan's value for each model and emits one offer per configured subscription plan; a missing allowance makes that offer's effective price unavailable.
 - `allowanceConsumption` is **exclusive use**: the share of the monthly allowance the model would consume if it were the only paid model used that month. The report labels it that way.
 - A shared allowance is not summed across alternative recommendations. The workhorse and almost-frontier picks are alternatives, not a simultaneous portfolio. A portfolio view needs an explicit usage plan and is out of scope for v1.
 

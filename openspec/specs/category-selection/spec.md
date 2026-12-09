@@ -1,0 +1,140 @@
+# category-selection Specification
+
+## Purpose
+Assign benchmark-driven capability categories and recommend models with evidence. The system advises; it never routes requests or assigns models to tasks.
+
+## Requirements
+
+### Requirement: Benchmark scores
+
+The system SHALL use the Artificial Analysis headline Intelligence Index as the default capability score. It SHALL accept optional benchmark inputs from configuration or files. Every score SHALL carry its source, dimension, and date. A missing score SHALL be unknown, not zero. A category MAY omit the score criterion; when it does, models with no score remain eligible and sort after scored models.
+
+#### Scenario: Unscored model
+
+- **WHEN** a model has no benchmark score from any configured source
+- **THEN** it appears in coverage; it is excluded from categories that require a score and included after scored models in categories that do not
+
+### Requirement: Frontier anchor
+
+The system SHALL define the frontier by default as the highest-scoring model with at least one fundable offer. Configuration MAY widen the scope to the full catalog. The report SHALL print the frontier model, its score, the scope used, and the price basis used for relative ceilings.
+
+#### Scenario: Default frontier scope
+
+- **WHEN** the highest-scoring model in the full catalog has no fundable offer
+- **THEN** the frontier is the highest-scoring model that does have a fundable offer, and the report names that scope
+
+### Requirement: Relative price anchor
+
+Relative category ceilings SHALL be computed from the frontier model's blended published list price by default, regardless of which funding path the user would use. Configuration MAY select the subscription-effective price or another documented basis. A subscription-included offer SHALL still be favored in funding-class selection; the ceiling is a capability-cost reference, not a funding decision. The report SHALL name the basis used.
+
+#### Scenario: Subscription frontier
+
+- **WHEN** the frontier model is available on a subscription with a large allowance
+- **THEN** its relative ceiling uses the published list-price basis, the report shows both the list price and the subscription-effective price, and a subscription-included offer remains favored over paying again through PAYG
+
+### Requirement: Configurable category list
+
+The system SHALL evaluate a configurable list of categories. Each category SHALL define its id, name, intended use, funding classes, capability criteria (minimum score, minimum speed, context, feature flags, and constraints), economics criteria (an absolute or relative price limit), and selection strategy. Every numeric criterion in those rules SHALL be configurable per category, including score floor, speed floor, context minimum, score delta, price ceiling, ratio, and result limit. Categories SHALL be independent; the configured list order SHALL be presentation order, not a ranking. The engine SHALL NOT hardcode the default category set, names, or criteria.
+
+#### Scenario: Rename and retune a category
+
+- **WHEN** a user renames `workhorse` to `daily-driver` and changes its score floor and price ceiling
+- **THEN** the report uses the new name and criteria, and no built-in category named `workhorse` remains
+
+#### Scenario: Add or remove a category
+
+- **WHEN** a user adds a fourth category to the configuration or removes one of the defaults
+- **THEN** the engine evaluates exactly the configured categories and the report shows them
+
+#### Scenario: Different numbers per category
+
+- **WHEN** two categories define different score floors, speed floors, ceilings, and result limits
+- **THEN** each category uses its own numbers, and no numeric criterion is shared as a hidden global
+
+#### Scenario: Independent categories
+
+- **WHEN** one model qualifies for two categories
+- **THEN** each category can recommend it, and neither category is treated as a prerequisite for the other
+
+### Requirement: Default categories
+
+The default configuration SHALL ship the free, workhorse, and almost-frontier categories, each with a documented intended use. The default workhorse score floor SHALL be derived from scored fundable paid offers, not from reference-only or free offers. Defaults SHALL be documented and calibrated against the configured example models.
+
+#### Scenario: Default set
+
+- **WHEN** no category configuration is supplied
+- **THEN** the report uses the default free, workhorse, and almost-frontier categories
+
+#### Scenario: No qualifying model
+
+- **WHEN** no offer meets a category's criteria
+- **THEN** the category reports no qualifying model and shows the closest candidates with the failing dimension named
+
+### Requirement: Funding-class selection
+
+Within a category, the system SHALL iterate the category's configured funding classes in priority order and SHALL select the first class that has an eligible candidate. Within that class, the category's selection strategy SHALL choose the ranked list. A lower-priority class SHALL NOT displace an eligible higher-priority candidate because of a higher score. The report SHALL show the ranked list from the selected class and the best candidate from each other class.
+
+#### Scenario: Subscription over PAYG for the same model
+
+- **WHEN** the same model is available through a configured subscription and through pay-as-you-go
+- **THEN** the subscription offer is selected before the PAYG offer, because the subscription is already paid and PAYG would add a charge
+
+#### Scenario: Free candidate at the floor
+
+- **WHEN** an eligible free model meets the workhorse floor and a subscription model scores fifteen points higher
+- **THEN** the free model is selected and the subscription model appears as an alternative
+
+#### Scenario: No free candidate
+
+- **WHEN** no free offer meets the category's eligibility
+- **THEN** the subscription class is considered next, then pay-as-you-go
+
+### Requirement: Sorted category results
+
+Each category SHALL return a sorted list of qualifying models, up to a configurable limit, with the recommended pick first. Every entry SHALL show score, speed, effective price, funding source, allowance impact, and any constraints. When a category has no score criterion, unscored models SHALL sort after scored models. Tie-breaking SHALL be deterministic and documented.
+
+#### Scenario: More than one qualifying model
+
+- **WHEN** several offers meet a category's criteria
+- **THEN** the report shows the sorted list, with the recommended pick first and the remaining qualifying models in deterministic order
+
+#### Scenario: Tie-break
+
+- **WHEN** two offers have equal score
+- **THEN** the lower effective price wins; if prices are equal, the higher speed wins
+
+### Requirement: Calibration
+
+The report SHALL show the active thresholds and a calibration table comparing the recommendations with the configured example models. A threshold change SHALL be visible in the diff.
+
+#### Scenario: Threshold change
+
+- **WHEN** the workhorse price ceiling changes between runs
+- **THEN** the diff names the threshold and any resulting category move
+
+### Requirement: Constraints
+
+The system SHALL exclude offers that violate configured constraints such as training on request data, missing zero-data-retention, unsupported region, or rate limits, and SHALL report each exclusion with its reason.
+
+#### Scenario: Training-data exclusion
+
+- **WHEN** `exclude_training` is enabled and a free model trains on request data
+- **THEN** the model is excluded and listed with the reason
+
+### Requirement: Determinism
+
+Given the same snapshots and configuration, the system SHALL produce identical recommendations and ordering.
+
+#### Scenario: Repeatable run
+
+- **WHEN** `report` runs twice against the same snapshots and configuration
+- **THEN** both outputs are identical apart from run timestamps
+
+### Requirement: No routing
+
+The system SHALL NOT automatically switch, route, or assign models to tasks. Recommendations are advisory outputs only.
+
+#### Scenario: No runtime side effects
+
+- **WHEN** a report is generated
+- **THEN** no model provider is called and no agent configuration is changed

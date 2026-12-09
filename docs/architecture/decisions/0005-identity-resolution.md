@@ -9,7 +9,7 @@ The same model appears under different ids across models.dev, OpenRouter, OpenCo
 
 ## Decision
 
-Merge only on an exact configured alias or an exact canonical identifier. Keep every provider-specific offer separate. Report everything else as unresolved in coverage; never silently merge a fuzzy candidate. A user resolves ambiguity by adding an alias.
+Merge only on an exact configured alias or an exact canonical identifier. Canonical ids are compared case-insensitively for grouping, and the preferred display id is preserved. Names are never fuzzy-matched. Keep every provider-specific offer separate. Report everything else as unresolved in coverage; never silently merge a fuzzy candidate. A user resolves ambiguity by adding an alias.
 
 ## Consequences
 

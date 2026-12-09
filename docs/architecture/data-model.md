@@ -33,7 +33,7 @@ Snapshots are written under the data directory as `snapshots/<source-id>/<timest
 }
 ```
 
-`status` is `ok`, `stale`, or `failed`. A stale source keeps its last successful snapshot; a failed source with no snapshot contributes nothing and appears in coverage.
+`status` is `ok`, `stale`, `failed`, or `skipped`. A skipped source (for example, a missing API key) keeps its last successful snapshot and reports the reason. A stale source keeps its last successful snapshot; a failed source with no snapshot contributes nothing and appears in coverage.
 
 ## Model
 
@@ -94,7 +94,8 @@ The same model can have several offers, each with its own price and funding sour
 
 - **Fundable offer:** a configured funding source explicitly covers the offer's provider. Only fundable offers participate in category ranking.
 - **Reference-only offer:** the provider has no configured funding path. The offer stays in the catalog for context, coverage, and future configuration, but it never enters a category.
-- **Authoritative adapter:** for a provider with a dedicated adapter, that adapter is the only source of fundable offers. General catalogs such as models.dev supply model metadata and identifiers for the same provider, not duplicate offers.
+- **Deprecated rows:** models.dev rows with `status: "deprecated"` are skipped because the provider no longer serves them. They do not create models, offers, or free picks.
+- **Authoritative adapter:** for a provider with a dedicated adapter, that adapter is the only source of fundable offers. General catalogs such as models.dev supply model metadata and identifiers for the same provider, not duplicate offers. A manual offer with an explicit `funding_source` is exempt so users can add models or prices the dedicated API does not list.
 
 The default frontier scope is the set of fundable models. A config option may widen it to the full catalog, in which case the report says so. This keeps a 10,000-model catalog from turning the category population into noise.
 
@@ -176,7 +177,8 @@ The category list is configuration. The engine evaluates the configured list; id
     "minContext": 100000,
     "features": ["tools"],
     "excludeTraining": true,
-    "requireZdr": false
+    "requireZdr": false,
+    "minRateLimitRpm": null
   },
   "costCeiling": { "kind": "absolute", "usdPer1mBlended": 0.5 },
   "selection": "best_score_under_ceiling",
@@ -197,6 +199,7 @@ Rules are declarative. The engine does not contain category-specific branches; i
       "rank": 1,
       "modelId": "deepseek/deepseek-v4.1-flash-1017",
       "offerId": "opencode-go/deepseek-v4.1-flash/go",
+      "offerNativeId": "deepseek-v4.1-flash",
       "fundingSourceId": "go",
       "score": 48.2,
       "speed": 75.0,
@@ -214,16 +217,16 @@ Rules are declarative. The engine does not contain category-specific branches; i
 Resolution is deliberately conservative:
 
 1. Exact configured alias.
-2. Exact canonical identifier from any source.
+2. Exact canonical identifier from any source. Ids are compared case-insensitively for grouping; the preferred display id is preserved.
 3. Exact source-native identifier for the same source.
 
-Anything else is unresolved. Normalized names produce candidates for the coverage report but never an automatic merge. An unresolved pair can be fixed by adding an alias in config or by correcting the adapter's canonical-id mapping.
+Anything else is unresolved. Normalized names produce candidates for the coverage report but never an automatic merge. Each unresolved entry records whether a fundable funding path exists and the closest candidate ids. An unresolved pair can be fixed by adding an alias in config or by correcting the adapter's canonical-id mapping.
 
 For a provider with a dedicated adapter, that adapter is authoritative for offers; a general catalog contributes metadata and identifiers only. This prevents a models.dev record and a dedicated Go or OpenRouter record from becoming two fundable offers for the same model.
 
 ## Catalog versioning
 
-`catalog.json` carries `schemaVersion`. A schema change that removes or renames fields increments the major version. Additive fields do not. Reports and recommendations carry the schema version they were produced from.
+`catalog.json` carries `schemaVersion`. A schema change that removes or renames fields increments the major version. Additive fields do not. Reports and recommendations carry the schema version they were produced from. The catalog also records unmatched benchmark rows, source warnings, and coverage counts.
 
 ## Invariants
 

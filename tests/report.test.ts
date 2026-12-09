@@ -1,0 +1,314 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { diffReports } from "../src/report/diff";
+import type { Recommendations, ReportDiff } from "../src/types";
+import { buildFixtureReport, readRecommendations, testConfig } from "./helpers";
+
+const GOLDEN = resolve(import.meta.dir, "golden", "report.md");
+
+describe("report output", () => {
+  test("golden Markdown report is stable", async () => {
+    const result = await buildFixtureReport();
+    const markdown = readFileSync(result.reportPath, "utf8");
+    if (process.env.UPDATE_GOLDEN === "1") {
+      mkdirSync(resolve(import.meta.dir, "golden"), { recursive: true });
+      writeFileSync(GOLDEN, markdown, "utf8");
+    }
+    expect(existsSync(GOLDEN)).toBe(true);
+    expect(markdown).toBe(readFileSync(GOLDEN, "utf8"));
+  });
+
+  test("recommendations.json carries the versioned schema and ranked evidence", async () => {
+    const result = await buildFixtureReport();
+    expect(result.recommendationsPath).not.toBeNull();
+    const data = readRecommendations(result.recommendationsPath as string) as Recommendations;
+    expect(data.schemaVersion).toBe(1);
+    expect(data.cleverfitVersion).toBeDefined();
+    expect(data.profile.id).toBe("agentic-coding");
+    expect(data.catalog.schemaVersion).toBe(1);
+    expect(data.thresholds.workhorse?.minScore).toBe(40);
+    expect(data.frontier?.modelId).toBe("acme/go-model");
+    expect(data.categories.length).toBe(3);
+    const workhorse = data.categories.find((category) => category.id === "workhorse");
+    expect(workhorse?.ranked[0]?.modelId).toBe("acme/go-model");
+    expect(workhorse?.ranked[0]?.fundingClass).toBe("subscription");
+    expect(workhorse?.ranked[0]?.price.effective.blended).toBeGreaterThan(0);
+    expect(workhorse?.ranked[0]?.evidence.length).toBeGreaterThan(0);
+    expect(data.coverage.counts.unscoredModels).toBeGreaterThan(0);
+    expect(data.diff.available).toBe(false);
+  });
+
+  test("report Markdown includes every required section", async () => {
+    const result = await buildFixtureReport();
+    const markdown = readFileSync(result.reportPath, "utf8");
+    for (const heading of [
+      "# cleverfit report",
+      "## Source status",
+      "## Free",
+      "## Workhorse",
+      "## Almost-frontier",
+      "## Frontier and calibration",
+      "## Change diff",
+      "## Coverage",
+      "## Methodology",
+      "## Attribution and licenses",
+    ]) {
+      expect(markdown).toContain(heading);
+    }
+    expect(markdown).toContain("| # | Model | Provider | Offer |");
+    expect(markdown).toContain("| opencode | <code>opencode/free-model</code> |");
+    expect(markdown).toContain(
+      "Free covers OpenCode Console (opencode) and OpenRouter, not OpenCode Go",
+    );
+    expect(markdown).toContain("Offer opencode opencode/free-model");
+    expect(markdown).toContain("Artificial Analysis");
+    expect(markdown).toContain("models.dev");
+    expect(markdown).toContain("exclusive use");
+    expect(markdown).toContain("not an incremental bill");
+  });
+
+  test("reports are deterministic apart from timestamps and paths", async () => {
+    const config = testConfig();
+    const first = await buildFixtureReport(config);
+    const second = await buildFixtureReport(config);
+    expect(readFileSync(second.reportPath, "utf8")).toBe(readFileSync(first.reportPath, "utf8"));
+  });
+
+  test("secrets never appear in reports or JSON", async () => {
+    const config = testConfig();
+    const result = await buildFixtureReport(config);
+    const markdown = readFileSync(result.reportPath, "utf8");
+    const json = readFileSync(result.recommendationsPath as string, "utf8");
+    const forbidden = [
+      "sk-sentinel-secret",
+      "AA_API_KEY=secret",
+      "prompt-sentinel",
+      "message-sentinel",
+    ];
+    for (const value of forbidden) {
+      expect(markdown).not.toContain(value);
+      expect(json).not.toContain(value);
+    }
+  });
+});
+
+describe("diff engine", () => {
+  function baseRecommendations(): Recommendations {
+    return {
+      schemaVersion: 1,
+      cleverfitVersion: "0.1.0",
+      generatedAt: "2026-01-01T00:00:00Z",
+      profile: {
+        id: "agentic-coding",
+        provenance: "example",
+        shares: { input: 0.1, output: 0.02, cacheRead: 0.87, cacheWrite: 0.01 },
+        contextP95: 120000,
+        monthly: null,
+        assumptions: [],
+      },
+      catalog: { schemaVersion: 1, generatedAt: "2026-01-01T00:00:00Z", sources: [] },
+      thresholds: {},
+      frontier: null,
+      categories: [
+        {
+          id: "workhorse",
+          name: "Workhorse",
+          intendedUse: "test",
+          fundingOrder: ["payg"],
+          selection: "best_score",
+          thresholds: {
+            minScore: 30,
+            minScoreRule: "fixed",
+            minSpeed: 40,
+            minContext: null,
+            minRateLimitRpm: null,
+            scoreDelta: null,
+            costCeiling: null,
+            resolvedCeilingUsd: 0.5,
+            maxResults: 10,
+          },
+          selectedFundingClass: "payg",
+          ranked: [
+            {
+              rank: 1,
+              modelId: "acme/a",
+              modelName: "A",
+              offerId: "offer/a",
+              offerNativeId: "a",
+              provider: "openrouter",
+              fundingSourceId: "openrouter",
+              fundingClass: "payg",
+              score: 40,
+              speed: 100,
+              price: {
+                available: true,
+                fundingSourceId: "openrouter",
+                fundingClass: "payg",
+                list: { input: 0.1, output: 0.2, cacheRead: 0, cacheWrite: 0, blended: 0.1 },
+                effective: { input: 0.1, output: 0.2, cacheRead: 0, cacheWrite: 0, blended: 0.1 },
+                shares: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 },
+                feePercent: 0,
+                plan: {
+                  price: null,
+                  period: null,
+                  allowance: null,
+                  allowancePlan: null,
+                  outlay: null,
+                },
+                allowanceConsumption: null,
+                exclusiveUse: true,
+                sharedAllowance: false,
+                monthly: { listCost: null, effectiveCost: null, tokens: null },
+                cacheFallbacks: [],
+                estimate: false,
+                contextTier: {
+                  configured: false,
+                  aboveContextTokens: null,
+                  assumedAboveLargest: false,
+                },
+                time: { weightedFactor: 1, peakFactor: null, peakShare: 0 },
+                notes: [],
+              },
+              allowanceConsumption: null,
+              constraints: [],
+              evidence: [],
+            },
+          ],
+          qualifyingCount: 1,
+          alternatives: [],
+          closest: [],
+          excludedCount: 0,
+          exclusions: [],
+          notes: [],
+        },
+      ],
+      calibration: { rows: [], notes: [] },
+      coverage: {
+        unmatchedModels: [],
+        unscoredModels: [],
+        staleSources: [],
+        failedSources: [],
+        missingCachePrices: [],
+        excludedOffers: [],
+        referenceOnlyOffers: [],
+        unmatchedBenchmarks: [],
+        warnings: [],
+        counts: {},
+        notes: [],
+      },
+      diff: {
+        available: false,
+        additions: [],
+        removals: [],
+        rankingMoves: [],
+        priceChanges: [],
+        scoreChanges: [],
+        allowanceChanges: [],
+        thresholdChanges: [],
+        frontierChange: null,
+        sourceChanges: [],
+      },
+    };
+  }
+
+  test("detects additions, removals, price, score, threshold, and source changes", () => {
+    const previous = baseRecommendations();
+    const current: Recommendations = JSON.parse(JSON.stringify(previous));
+    current.generatedAt = "2026-01-02T00:00:00Z";
+    current.categories[0]!.ranked = [
+      {
+        ...current.categories[0]!.ranked[0]!,
+        modelId: "acme/b",
+        modelName: "B",
+        offerId: "offer/b",
+        score: 45,
+        price: {
+          ...current.categories[0]!.ranked[0]!.price,
+          effective: { ...current.categories[0]!.ranked[0]!.price.effective, blended: 0.2 },
+        },
+      },
+    ];
+    current.thresholds = {
+      workhorse: {
+        ...previous.categories[0]!.thresholds,
+        minScore: 35,
+      },
+    };
+    current.catalog.sources = [
+      {
+        sourceId: "openrouter",
+        status: "stale",
+        lastSuccessAt: "2026-01-01T00:00:00Z",
+        lastAttemptAt: "2026-01-02T00:00:00Z",
+        snapshot: null,
+        contentHash: null,
+        error: "timeout",
+      },
+    ];
+    const diff: ReportDiff = diffReports(
+      {
+        categories: current.categories,
+        frontier: current.frontier,
+        thresholds: current.thresholds,
+        sources: current.catalog.sources,
+      },
+      previous,
+      2,
+    );
+    expect(diff.available).toBe(true);
+    expect(diff.additions[0]?.modelId).toBe("acme/b");
+    expect(diff.removals[0]?.modelId).toBe("acme/a");
+    expect(diff.thresholdChanges.some((change) => change.field === "minScore")).toBe(true);
+    expect(diff.sourceChanges[0]?.sourceId).toBe("openrouter");
+  });
+
+  test("detects ranking moves, price, score, and allowance changes for the same model", () => {
+    const previous = baseRecommendations();
+    const current: Recommendations = JSON.parse(JSON.stringify(previous));
+    const entry = current.categories[0]!.ranked[0]!;
+    entry.rank = 2;
+    entry.score = 42;
+    entry.price.effective.blended = 0.12;
+    entry.price.plan = {
+      price: 10,
+      period: "month",
+      allowance: 100,
+      allowancePlan: "go",
+      outlay: 10,
+    };
+    entry.allowanceConsumption = 0.25;
+    const diff = diffReports(
+      {
+        categories: current.categories,
+        frontier: current.frontier,
+        thresholds: current.thresholds,
+        sources: [],
+      },
+      previous,
+      2,
+    );
+    expect(diff.rankingMoves[0]?.from).toBe("workhorse #1");
+    expect(diff.rankingMoves[0]?.to).toBe("workhorse #2");
+    expect(diff.priceChanges[0]?.from).toBe(0.1);
+    expect(diff.priceChanges[0]?.to).toBe(0.12);
+    expect(diff.scoreChanges[0]?.from).toBe(40);
+    expect(diff.scoreChanges[0]?.to).toBe(42);
+    expect(diff.allowanceChanges[0]?.to).toBe(25);
+  });
+
+  test("a first run reports no previous recommendations", () => {
+    const diff = diffReports(
+      {
+        categories: [],
+        frontier: null,
+        thresholds: {},
+        sources: [],
+      },
+      null,
+      2,
+    );
+    expect(diff.available).toBe(false);
+    expect(diff.reason).toContain("first run");
+  });
+});

@@ -1,0 +1,844 @@
+import type { CategoryConfig, CleverfitConfig, CostCeilingConfig } from "../config/types";
+import { effectivePrice, fundingSourceMap, type PricingContext } from "../pricing/engine";
+import type {
+  CalibrationResult,
+  CalibrationRow,
+  Catalog,
+  CatalogModel,
+  CatalogOffer,
+  CatalogScore,
+  CategoryAlternative,
+  CategoryEntry,
+  CategoryExclusion,
+  CategoryResult,
+  CategoryThresholds,
+  ClosestCandidate,
+  EffectivePrice,
+  Frontier,
+  FundingType,
+  ScoreView,
+  WorkloadProfile,
+} from "../types";
+import { compareStrings, formatUsd, median, round } from "../util/text";
+
+export interface CategoryEvaluation {
+  categories: CategoryResult[];
+  frontier: Frontier | null;
+  calibration: CalibrationResult;
+  workhorseFloor: number | null;
+  scoreName: string;
+}
+
+interface Candidate {
+  model: CatalogModel;
+  offer: CatalogOffer;
+  price: EffectivePrice;
+  score: ScoreView;
+  fundingClass: FundingType;
+}
+
+interface Failure {
+  dimension: string;
+  reason: string;
+}
+
+function scoreViews(catalog: Catalog, scoreName: string): Map<string, ScoreView> {
+  const byModel = new Map<string, CatalogScore[]>();
+  for (const score of catalog.scores) {
+    const list = byModel.get(score.modelId) ?? [];
+    list.push(score);
+    byModel.set(score.modelId, list);
+  }
+  const views = new Map<string, ScoreView>();
+  for (const [modelId, scores] of byModel.entries()) {
+    const chosen = scores.find((score) => score.scoreName === scoreName) ?? null;
+    const headline = scores.find(
+      (score) => score.scoreName === "artificial_analysis_intelligence_index",
+    );
+    const withSpeed = scores.find(
+      (score) => score.speedTokensPerSecond !== null && score.speedTokensPerSecond !== undefined,
+    );
+    const speed =
+      chosen?.speedTokensPerSecond ??
+      headline?.speedTokensPerSecond ??
+      withSpeed?.speedTokensPerSecond ??
+      null;
+    views.set(modelId, {
+      modelId,
+      score: chosen?.score ?? null,
+      speed: speed ?? null,
+      scoreName,
+      source: chosen?.source ?? null,
+      dimension: chosen?.dimension ?? null,
+      fetchedAt: chosen?.fetchedAt ?? null,
+    });
+  }
+  return views;
+}
+
+function emptyScore(modelId: string, scoreName: string): ScoreView {
+  return {
+    modelId,
+    score: null,
+    speed: null,
+    scoreName,
+    source: null,
+    dimension: null,
+    fetchedAt: null,
+  };
+}
+
+function paidScoredFloor(catalog: Catalog, views: Map<string, ScoreView>): number | null {
+  const paidModels = new Set(
+    catalog.offers
+      .filter(
+        (offer) =>
+          offer.fundable &&
+          (offer.fundingClass === "subscription" || offer.fundingClass === "payg"),
+      )
+      .map((offer) => offer.modelId),
+  );
+  const values: number[] = [];
+  for (const modelId of paidModels) {
+    const view = views.get(modelId);
+    if (view?.score !== null && view?.score !== undefined) values.push(view.score);
+  }
+  return median(values);
+}
+
+function offerVariant(offer: CatalogOffer): string | null {
+  if (offer.variant) return offer.variant;
+  const match = offer.id.match(/:([A-Za-z0-9_-]+)(?:\/|$)/);
+  return match ? (match[1] ?? null) : null;
+}
+
+function isBatchLike(offer: CatalogOffer): boolean {
+  const variant = offerVariant(offer)?.toLowerCase() ?? "";
+  return variant === "batch" || variant === "free" || offer.fundingClass === "free";
+}
+
+function computeFrontier(
+  config: CleverfitConfig,
+  catalog: Catalog,
+  ctx: PricingContext,
+  views: Map<string, ScoreView>,
+): Frontier | null {
+  const scope = config.catalog.frontierScope;
+  const fundableModelIds = new Set(
+    catalog.offers.filter((offer) => offer.fundable).map((offer) => offer.modelId),
+  );
+  const offersByModel = new Map<string, CatalogOffer[]>();
+  for (const offer of catalog.offers) {
+    const list = offersByModel.get(offer.modelId) ?? [];
+    list.push(offer);
+    offersByModel.set(offer.modelId, list);
+  }
+
+  interface Row {
+    model: CatalogModel;
+    view: ScoreView;
+    offers: CatalogOffer[];
+    listBlended: number | null;
+    effectiveBlended: number | null;
+    offer: CatalogOffer | null;
+  }
+
+  const rows: Row[] = [];
+  for (const model of catalog.models) {
+    if (scope === "fundable" && !fundableModelIds.has(model.id)) continue;
+    const view = views.get(model.id);
+    if (!view || view.score === null) continue;
+    const offers = offersByModel.get(model.id) ?? [];
+    if (offers.length === 0 && scope === "fundable") continue;
+    const fundable = offers.filter((offer) => offer.fundable);
+    const base = fundable.length > 0 ? fundable : offers;
+    const unvariant = base.filter(
+      (offer) => offerVariant(offer) === null && offer.fundingClass !== "free",
+    );
+    const standard = unvariant.length > 0 ? unvariant : base.filter((offer) => !isBatchLike(offer));
+    const anchorOffers = standard.length > 0 ? standard : base;
+    let best: Row | null = null;
+    for (const offer of anchorOffers) {
+      const price = effectivePrice(offer, ctx, model.name);
+      const listBlended = Number.isFinite(price.list.blended) ? price.list.blended : null;
+      const effectiveBlended = price.available ? price.effective.blended : null;
+      if (!best) {
+        best = { model, view, offers, listBlended, effectiveBlended, offer };
+        continue;
+      }
+      const currentKey = best.listBlended ?? Number.POSITIVE_INFINITY;
+      const candidateKey = listBlended ?? Number.POSITIVE_INFINITY;
+      if (candidateKey < currentKey) {
+        best = { model, view, offers, listBlended, effectiveBlended, offer };
+      }
+    }
+    rows.push(
+      best ?? { model, view, offers, listBlended: null, effectiveBlended: null, offer: null },
+    );
+  }
+
+  rows.sort((a, b) => {
+    const scoreDelta = (b.view.score ?? 0) - (a.view.score ?? 0);
+    if (scoreDelta !== 0) return scoreDelta;
+    const aPrice = a.listBlended ?? Number.POSITIVE_INFINITY;
+    const bPrice = b.listBlended ?? Number.POSITIVE_INFINITY;
+    if (aPrice !== bPrice) return aPrice - bPrice;
+    const aSpeed = a.view.speed ?? Number.NEGATIVE_INFINITY;
+    const bSpeed = b.view.speed ?? Number.NEGATIVE_INFINITY;
+    if (aSpeed !== bSpeed) return bSpeed - aSpeed;
+    return compareStrings(a.model.id, b.model.id);
+  });
+
+  const top = rows[0];
+  if (!top) return null;
+  const notes: string[] = [
+    `Scope: ${scope === "fundable" ? "fundable models only" : "full catalog"}.`,
+    `Price basis: ${config.catalog.frontierPriceBasis === "list" ? "published list price" : "subscription-effective price"}.`,
+  ];
+  let listBlended = top.listBlended;
+  let effectiveBlended = top.effectiveBlended;
+  let chosenOffer = top.offer;
+  if (config.catalog.frontierPriceBasis === "effective") {
+    let best: { offer: CatalogOffer; value: number } | null = null;
+    const fundable = top.offers.filter((offer) => offer.fundable);
+    const base = fundable.length > 0 ? fundable : top.offers;
+    const unvariant = base.filter(
+      (offer) => offerVariant(offer) === null && offer.fundingClass !== "free",
+    );
+    const standard = unvariant.length > 0 ? unvariant : base.filter((offer) => !isBatchLike(offer));
+    const anchorOffers = standard.length > 0 ? standard : base;
+    for (const offer of anchorOffers) {
+      const price = effectivePrice(offer, ctx, top.model.name);
+      if (!price.available) continue;
+      if (!best || price.effective.blended < best.value) {
+        best = { offer, value: price.effective.blended };
+      }
+    }
+    if (best) {
+      chosenOffer = best.offer;
+      effectiveBlended = best.value;
+      listBlended = effectivePrice(best.offer, ctx, top.model.name).list.blended;
+    } else {
+      notes.push(
+        "No subscription-effective price was available for the frontier; the list price basis is used.",
+      );
+      effectiveBlended = listBlended;
+    }
+  }
+  if (config.catalog.frontierPriceBasis === "list" && listBlended === null) {
+    notes.push(
+      "The frontier has no published list price; its subscription-effective price is used as the relative ceiling basis.",
+    );
+    listBlended = effectiveBlended;
+  }
+  if (chosenOffer === null) {
+    notes.push("The frontier has no fundable offer; it is a capability reference only.");
+  } else {
+    const variant = offerVariant(chosenOffer);
+    notes.push(
+      `Price anchor offer: ${chosenOffer.id}${variant ? ` (variant ${variant})` : " (standard interactive offer)"}.`,
+    );
+    if (!chosenOffer.fundable) {
+      notes.push(
+        "No fundable offer was available for this frontier; the anchor uses a reference-only offer.",
+      );
+    }
+    if (chosenOffer.fundingClass === "free") {
+      notes.push(
+        "No paid standard fundable offer was available; the relative ceiling falls back to a free offer.",
+      );
+    }
+    if (variant !== null) {
+      notes.push(
+        `No unvariant fundable offer was available; the relative ceiling falls back to the ${variant} variant.`,
+      );
+    }
+  }
+  return {
+    modelId: top.model.id,
+    modelName: top.model.name,
+    score: top.view.score ?? 0,
+    speed: top.view.speed,
+    scope,
+    priceBasis: config.catalog.frontierPriceBasis,
+    listBlended: listBlended === null ? null : round(listBlended, 8),
+    effectiveBlended: effectiveBlended === null ? null : round(effectiveBlended, 8),
+    offerId: chosenOffer?.id ?? null,
+    fundingSourceId: chosenOffer?.fundingSourceId ?? null,
+    variant: chosenOffer ? offerVariant(chosenOffer) : null,
+    fetchedAt: chosenOffer?.sourceFetchedAt ?? null,
+    notes,
+  };
+}
+
+function resolveCeiling(
+  ceiling: CostCeilingConfig | null,
+  frontier: Frontier | null,
+): { resolved: number | null; note: string | null } {
+  if (!ceiling) return { resolved: null, note: null };
+  if (ceiling.kind === "absolute") {
+    return { resolved: ceiling.usdPer1mBlended, note: null };
+  }
+  const ratio = ceiling.ratio ?? 0;
+  const basis = frontier?.listBlended ?? frontier?.effectiveBlended ?? null;
+  if (basis === null) {
+    return {
+      resolved: null,
+      note: "A relative cost ceiling was configured but the frontier has no usable price; the ceiling is not applied.",
+    };
+  }
+  const usedFallback =
+    frontier?.listBlended === null && frontier?.effectiveBlended !== null
+      ? " (frontier list price unavailable; subscription-effective basis used)"
+      : "";
+  const anchor = frontier?.offerId
+    ? ` from ${frontier.offerId}${frontier.variant ? ` (variant ${frontier.variant})` : ""}`
+    : "";
+  return {
+    resolved: basis * ratio,
+    note: `Relative ceiling = frontier ${formatUsd(basis)}/1M${anchor} × ${ratio} = ${formatUsd(basis * ratio)}/1M${usedFallback}.`,
+  };
+}
+
+function resolveMinScore(
+  category: CategoryConfig,
+  frontier: Frontier | null,
+  paidFloor: number | null,
+): { value: number | null; rule: CategoryThresholds["minScoreRule"]; note: string | null } {
+  if (category.minScore === "median_fundable_paid") {
+    return {
+      value: paidFloor,
+      rule: "median_fundable_paid",
+      note:
+        paidFloor === null
+          ? "No scored fundable paid offers were available to derive the median score floor."
+          : `Score floor derived as the median of ${paidFloor.toFixed(2)} from scored fundable paid offers.`,
+    };
+  }
+  if (typeof category.minScore === "number") {
+    return { value: category.minScore, rule: "fixed", note: null };
+  }
+  if (category.scoreDelta !== null && frontier) {
+    const fraction = category.scoreFraction ?? 0.9;
+    const value = Math.max(frontier.score - category.scoreDelta, frontier.score * fraction);
+    return {
+      value,
+      rule: "frontier_delta",
+      note: `Score floor = max(frontier ${frontier.score.toFixed(2)} − ${category.scoreDelta}, frontier × ${fraction}) = ${value.toFixed(2)}.`,
+    };
+  }
+  return {
+    value: null,
+    rule: category.scoreDelta !== null ? "frontier_delta" : "none",
+    note: null,
+  };
+}
+
+function hasFeature(model: CatalogModel, feature: string): boolean {
+  const capabilities = model.capabilities;
+  if (!capabilities) return false;
+  if (feature === "tools") return capabilities.tools === true;
+  if (feature === "reasoning") return capabilities.reasoning === true;
+  if (feature === "structured_output") return capabilities.structuredOutput === true;
+  if (feature === "streaming") return capabilities.streaming === true;
+  if (feature === "attachments") return capabilities.attachments === true;
+  return false;
+}
+
+function eligibilityFailure(
+  category: CategoryConfig,
+  thresholds: CategoryThresholds,
+  candidate: Candidate,
+): Failure | null {
+  const { model, offer, price, score } = candidate;
+  if (thresholds.minScore !== null) {
+    if (score.score === null) {
+      return {
+        dimension: "score",
+        reason: `no ${score.scoreName} score; category floor is ${thresholds.minScore.toFixed(2)}`,
+      };
+    }
+    if (score.score < thresholds.minScore) {
+      return {
+        dimension: "score",
+        reason: `score ${score.score.toFixed(2)} is below the category floor ${thresholds.minScore.toFixed(2)}`,
+      };
+    }
+  }
+  if (thresholds.minSpeed !== null && thresholds.minSpeed > 0) {
+    if (score.speed === null) {
+      return {
+        dimension: "speed",
+        reason: `speed is unknown; category floor is ${thresholds.minSpeed} tokens/s`,
+      };
+    }
+    if (score.speed < thresholds.minSpeed) {
+      return {
+        dimension: "speed",
+        reason: `speed ${score.speed.toFixed(1)} tokens/s is below the floor ${thresholds.minSpeed}`,
+      };
+    }
+  }
+  if (thresholds.minContext !== null && thresholds.minContext > 0) {
+    if (model.contextWindow === null || model.contextWindow === undefined) {
+      return { dimension: "context", reason: "context window is unknown" };
+    }
+    if (model.contextWindow < thresholds.minContext) {
+      return {
+        dimension: "context",
+        reason: `context ${model.contextWindow.toLocaleString("en-US")} is below the minimum ${thresholds.minContext.toLocaleString("en-US")}`,
+      };
+    }
+  }
+  for (const feature of category.features) {
+    if (!hasFeature(model, feature)) {
+      return { dimension: "features", reason: `required feature "${feature}" is missing` };
+    }
+  }
+  if (category.excludeTraining && offer.constraints.training === true) {
+    return { dimension: "constraints", reason: "provider trains on request data" };
+  }
+  if (category.requireZdr && offer.constraints.zdr !== true) {
+    return { dimension: "constraints", reason: "zero data retention is not available" };
+  }
+  if (category.minRateLimitRpm !== null && category.minRateLimitRpm > 0) {
+    const rateLimit = offer.constraints.rateLimit ?? null;
+    const match = rateLimit?.match(/([0-9]+(?:\.[0-9]+)?)/);
+    const rpm = match ? Number(match[1]) : null;
+    if (rpm === null) {
+      return {
+        dimension: "constraints",
+        reason: `rate limit is unknown; category requires at least ${category.minRateLimitRpm} RPM`,
+      };
+    }
+    if (rpm < category.minRateLimitRpm) {
+      return {
+        dimension: "constraints",
+        reason: `rate limit ${rpm} RPM is below the required ${category.minRateLimitRpm} RPM`,
+      };
+    }
+  }
+  if (offer.constraints.limitedRegions === true && category.deniedRegions.length > 0) {
+    const deniesLimited = category.deniedRegions.some(
+      (region) => region === "limited" || region === "restricted",
+    );
+    if (deniesLimited) {
+      return { dimension: "constraints", reason: "provider is limited to excluded regions" };
+    }
+  }
+  if (!price.available) {
+    return {
+      dimension: "price",
+      reason: price.unavailableReason ?? "effective price is unavailable",
+    };
+  }
+  if (thresholds.resolvedCeilingUsd !== null) {
+    if (price.effective.blended > thresholds.resolvedCeilingUsd) {
+      return {
+        dimension: "price",
+        reason: `effective blended ${formatUsd(price.effective.blended)}/1M is above the ceiling ${formatUsd(thresholds.resolvedCeilingUsd)}/1M`,
+      };
+    }
+  }
+  return null;
+}
+
+function compareCandidates(a: Candidate, b: Candidate, selection: string): number {
+  const price = (c: Candidate) =>
+    c.price.available ? c.price.effective.blended : Number.POSITIVE_INFINITY;
+  const speed = (c: Candidate) => c.score.speed ?? Number.NEGATIVE_INFINITY;
+  const score = (c: Candidate) => c.score.score ?? Number.NEGATIVE_INFINITY;
+  if (selection === "lowest_price") {
+    const p = price(a) - price(b);
+    if (p !== 0) return p;
+    const s = score(b) - score(a);
+    if (s !== 0) return s;
+    const sp = speed(b) - speed(a);
+    if (sp !== 0) return sp;
+  } else if (selection === "fastest") {
+    const sp = speed(b) - speed(a);
+    if (sp !== 0) return sp;
+    const s = score(b) - score(a);
+    if (s !== 0) return s;
+    const p = price(a) - price(b);
+    if (p !== 0) return p;
+  } else {
+    const s = score(b) - score(a);
+    if (s !== 0) return s;
+    const p = price(a) - price(b);
+    if (p !== 0) return p;
+    const sp = speed(b) - speed(a);
+    if (sp !== 0) return sp;
+  }
+  return compareStrings(a.model.id, b.model.id) || compareStrings(a.offer.id, b.offer.id);
+}
+
+function constraintsFor(offer: CatalogOffer): string[] {
+  const result: string[] = [];
+  if (offer.constraints.training === true) result.push("trains on request data");
+  if (offer.constraints.training === false) result.push("no training on request data");
+  if (offer.constraints.zdr === true) result.push("zero data retention");
+  if (offer.constraints.zdr === false) result.push("no zero data retention");
+  if (offer.constraints.limitedRegions === true) result.push("limited regions");
+  if (offer.constraints.rateLimit) result.push(`rate limit: ${offer.constraints.rateLimit}`);
+  return result;
+}
+
+function evidenceFor(candidate: Candidate, scoreName: string): string[] {
+  const evidence: string[] = [];
+  if (candidate.score.score === null) {
+    evidence.push(
+      `No ${scoreName}; the category does not require a score, so this model sorts after scored models.`,
+    );
+  } else {
+    evidence.push(
+      `Score ${candidate.score.score.toFixed(2)} (${scoreName}) from ${candidate.score.source ?? "unknown"}${candidate.score.fetchedAt ? `, fetched ${candidate.score.fetchedAt.slice(0, 10)}` : ""}.`,
+    );
+  }
+  if (candidate.score.speed !== null) {
+    evidence.push(`Speed ${candidate.score.speed.toFixed(1)} output tokens/s.`);
+  } else {
+    evidence.push("Speed is unknown.");
+  }
+  evidence.push(
+    `List blended ${formatUsd(candidate.price.list.blended)}/1M; effective blended ${formatUsd(candidate.price.effective.blended)}/1M via ${candidate.fundingClass} funding "${candidate.price.fundingSourceId}".`,
+  );
+  if (candidate.price.plan.outlay !== null) {
+    evidence.push(
+      `Plan outlay ${formatUsd(candidate.price.plan.outlay, 2)}/month; allocated rate uses allowance ${formatUsd(candidate.price.plan.allowance, 2)}/month on plan "${candidate.price.plan.allowancePlan ?? "unknown"}".`,
+    );
+  }
+  if (candidate.price.allowanceConsumption !== null) {
+    evidence.push(
+      `Exclusive-use allowance consumption ${(candidate.price.allowanceConsumption * 100).toFixed(1)}% if this were the only paid model; allowance is shared across models.`,
+    );
+  }
+  for (const fallback of candidate.price.cacheFallbacks) {
+    evidence.push(`Estimated ${fallback.tokenClass} price: ${fallback.direction}.`);
+  }
+  if (candidate.price.contextTier.aboveContextTokens !== null) {
+    evidence.push(
+      `Context tier above ${candidate.price.contextTier.aboveContextTokens.toLocaleString("en-US")} tokens selected.`,
+    );
+  }
+  if (candidate.price.time.peakFactor !== null) {
+    evidence.push(
+      `Peak time multiplier ${candidate.price.time.peakFactor.toFixed(2)}x; weighted ${candidate.price.time.weightedFactor.toFixed(3)}x.`,
+    );
+  }
+  evidence.push(
+    `Offer ${candidate.offer.provider} ${candidate.offer.sourceNativeModelId} (catalog ${candidate.offer.id}), source adapter ${candidate.offer.sourceId}, fetched ${candidate.offer.sourceFetchedAt.slice(0, 10)}.`,
+  );
+  return evidence;
+}
+
+function toEntry(candidate: Candidate, rank: number, scoreName: string): CategoryEntry {
+  return {
+    rank,
+    modelId: candidate.model.id,
+    modelName: candidate.model.name,
+    offerId: candidate.offer.id,
+    offerNativeId: candidate.offer.sourceNativeModelId,
+    provider: candidate.offer.provider,
+    fundingSourceId: candidate.price.fundingSourceId,
+    fundingClass: candidate.fundingClass,
+    score: candidate.score.score,
+    speed: candidate.score.speed,
+    price: candidate.price,
+    allowanceConsumption: candidate.price.allowanceConsumption,
+    constraints: constraintsFor(candidate.offer),
+    evidence: evidenceFor(candidate, scoreName),
+  };
+}
+
+function closestCandidates(
+  failures: Array<{ candidate: Candidate; failure: Failure }>,
+  limit: number,
+): ClosestCandidate[] {
+  const byModel = new Map<string, { candidate: Candidate; failure: Failure }>();
+  for (const item of failures) {
+    const existing = byModel.get(item.candidate.model.id);
+    if (!existing) {
+      byModel.set(item.candidate.model.id, item);
+      continue;
+    }
+    const currentScore = existing.candidate.score.score ?? Number.NEGATIVE_INFINITY;
+    const nextScore = item.candidate.score.score ?? Number.NEGATIVE_INFINITY;
+    if (nextScore > currentScore) byModel.set(item.candidate.model.id, item);
+  }
+  const sorted = [...byModel.values()].sort((a, b) => {
+    const aScore = a.candidate.score.score ?? Number.NEGATIVE_INFINITY;
+    const bScore = b.candidate.score.score ?? Number.NEGATIVE_INFINITY;
+    if (aScore !== bScore) return bScore - aScore;
+    return compareStrings(a.candidate.model.id, b.candidate.model.id);
+  });
+  return sorted.slice(0, limit).map(({ candidate, failure }) => ({
+    modelId: candidate.model.id,
+    modelName: candidate.model.name,
+    offerId: candidate.offer.id,
+    failingDimension: failure.dimension,
+    detail: failure.reason,
+    score: candidate.score.score,
+    priceUsd: candidate.price.available ? candidate.price.effective.blended : null,
+    speed: candidate.score.speed,
+  }));
+}
+
+function bestPerModel(candidates: Candidate[]): Candidate[] {
+  const byModel = new Map<string, Candidate>();
+  for (const candidate of candidates) {
+    const existing = byModel.get(candidate.model.id);
+    if (!existing) {
+      byModel.set(candidate.model.id, candidate);
+      continue;
+    }
+    const existingPrice = existing.price.available
+      ? existing.price.effective.blended
+      : Number.POSITIVE_INFINITY;
+    const candidatePrice = candidate.price.available
+      ? candidate.price.effective.blended
+      : Number.POSITIVE_INFINITY;
+    if (
+      candidatePrice < existingPrice ||
+      (candidatePrice === existingPrice &&
+        compareStrings(candidate.offer.id, existing.offer.id) < 0)
+    ) {
+      byModel.set(candidate.model.id, candidate);
+    }
+  }
+  return [...byModel.values()];
+}
+
+export function evaluateCategories(
+  config: CleverfitConfig,
+  catalog: Catalog,
+  profile: WorkloadProfile,
+): CategoryEvaluation {
+  const scoreName = config.catalog.scoreName;
+  const views = scoreViews(catalog, scoreName);
+  const fundingSources = fundingSourceMap(config);
+  const pricingCtx: PricingContext = { config, profile, fundingSources };
+  const modelById = new Map(catalog.models.map((model) => [model.id, model]));
+  const priceCache = new Map<string, EffectivePrice>();
+  for (const offer of catalog.offers) {
+    const model = modelById.get(offer.modelId);
+    priceCache.set(offer.id, effectivePrice(offer, pricingCtx, model?.name ?? ""));
+  }
+  const frontier = computeFrontier(config, catalog, pricingCtx, views);
+  const paidFloor = paidScoredFloor(catalog, views);
+  const results: CategoryResult[] = [];
+  const allRanked = new Map<string, CategoryEntry[]>();
+  const notes: string[] = [];
+  if (frontier) {
+    notes.push(
+      `Frontier: ${frontier.modelName} (${frontier.score.toFixed(2)}) on the ${frontier.scope} scope, ${frontier.priceBasis} price basis.`,
+    );
+  } else {
+    notes.push(
+      "No frontier model could be determined; relative ceilings and frontier-delta floors are unavailable.",
+    );
+  }
+
+  for (const category of config.categories) {
+    const minScore = resolveMinScore(category, frontier, paidFloor);
+    const ceiling = resolveCeiling(category.costCeiling, frontier);
+    const thresholds: CategoryThresholds = {
+      minScore: minScore.value,
+      minScoreRule: minScore.rule,
+      minSpeed: category.minSpeed,
+      minContext: category.minContext,
+      minRateLimitRpm: category.minRateLimitRpm,
+      scoreDelta: category.scoreDelta,
+      costCeiling:
+        category.costCeiling === null
+          ? null
+          : category.costCeiling.kind === "absolute"
+            ? { kind: "absolute", value: category.costCeiling.usdPer1mBlended ?? 0 }
+            : { kind: "fraction_of_frontier", value: category.costCeiling.ratio ?? 0 },
+      resolvedCeilingUsd: ceiling.resolved,
+      maxResults: category.maxResults,
+    };
+    const categoryNotes: string[] = [];
+    if (minScore.note) categoryNotes.push(minScore.note);
+    if (ceiling.note) categoryNotes.push(ceiling.note);
+
+    const eligible: Candidate[] = [];
+    const excluded: Array<{ candidate: Candidate; failure: Failure }> = [];
+    for (const offer of catalog.offers) {
+      if (!offer.fundable || !offer.fundingClass) continue;
+      if (!category.funding.includes(offer.fundingClass)) continue;
+      const model = modelById.get(offer.modelId);
+      if (!model) continue;
+      const price = priceCache.get(offer.id);
+      if (!price) continue;
+      const candidate: Candidate = {
+        model,
+        offer,
+        price,
+        score: views.get(model.id) ?? emptyScore(model.id, scoreName),
+        fundingClass: offer.fundingClass,
+      };
+      const failure = eligibilityFailure(category, thresholds, candidate);
+      if (failure) {
+        excluded.push({ candidate, failure });
+      } else {
+        eligible.push(candidate);
+      }
+    }
+
+    const byClass = new Map<FundingType, Candidate[]>();
+    for (const candidate of eligible) {
+      const list = byClass.get(candidate.fundingClass) ?? [];
+      list.push(candidate);
+      byClass.set(candidate.fundingClass, list);
+    }
+
+    let selectedFundingClass: FundingType | null = null;
+    let rankedCandidates: Candidate[] = [];
+    for (const fundingClass of category.funding) {
+      const candidates = byClass.get(fundingClass);
+      if (!candidates || candidates.length === 0) continue;
+      selectedFundingClass = fundingClass;
+      rankedCandidates = bestPerModel(candidates).sort((a, b) =>
+        compareCandidates(a, b, category.selection),
+      );
+      break;
+    }
+
+    const ranked = rankedCandidates.map((candidate, index) =>
+      toEntry(candidate, index + 1, scoreName),
+    );
+    allRanked.set(category.id, ranked);
+    const alternatives: CategoryAlternative[] = [];
+    for (const fundingClass of category.funding) {
+      if (fundingClass === selectedFundingClass) continue;
+      const candidates = byClass.get(fundingClass);
+      if (!candidates || candidates.length === 0) continue;
+      const best = bestPerModel(candidates).sort((a, b) =>
+        compareCandidates(a, b, category.selection),
+      )[0];
+      if (best) alternatives.push({ fundingClass, entry: toEntry(best, 1, scoreName) });
+    }
+
+    const exclusionList: CategoryExclusion[] = excluded
+      .slice(0, config.coverage.maxItemsPerSection)
+      .map(({ candidate, failure }) => ({
+        modelId: candidate.model.id,
+        modelName: candidate.model.name,
+        offerId: candidate.offer.id,
+        fundingClass: candidate.fundingClass,
+        reason: failure.reason,
+      }));
+
+    const result: CategoryResult = {
+      id: category.id,
+      name: category.name,
+      intendedUse: category.intendedUse,
+      fundingOrder: [...category.funding],
+      selection: category.selection,
+      thresholds,
+      selectedFundingClass,
+      ranked: ranked.slice(0, category.maxResults),
+      qualifyingCount: ranked.length,
+      alternatives,
+      closest: closestCandidates(excluded, 5),
+      excludedCount: excluded.length,
+      exclusions: exclusionList,
+      notes: categoryNotes,
+    };
+    results.push(result);
+  }
+
+  const calibration = buildCalibration(config, results, allRanked, views);
+  notes.push(...calibration.notes);
+  return {
+    categories: results,
+    frontier,
+    calibration: { rows: calibration.rows, notes: calibration.notes },
+    workhorseFloor: paidFloor,
+    scoreName,
+  };
+}
+
+function findCategory(config: CleverfitConfig, label: string): CategoryConfig | null {
+  return (
+    config.categories.find((category) => category.id === label) ??
+    config.categories.find((category) => category.id === label.replaceAll("_", "-")) ??
+    config.categories.find(
+      (category) => category.id.replaceAll("_", "-") === label.replaceAll("_", "-"),
+    ) ??
+    null
+  );
+}
+
+function buildCalibration(
+  config: CleverfitConfig,
+  results: CategoryResult[],
+  allRanked: Map<string, CategoryEntry[]>,
+  views: Map<string, ScoreView>,
+): { rows: CalibrationRow[]; notes: string[] } {
+  const rows: CalibrationRow[] = [];
+  const notes: string[] = [];
+  const placementsByModel = new Map<string, Array<{ categoryId: string; entry: CategoryEntry }>>();
+  for (const result of results) {
+    for (const entry of allRanked.get(result.id) ?? []) {
+      const list = placementsByModel.get(entry.modelId) ?? [];
+      list.push({ categoryId: result.id, entry });
+      placementsByModel.set(entry.modelId, list);
+    }
+  }
+
+  for (const [label, rawExamples] of Object.entries(config.calibration.examples)) {
+    const expectedCategory = findCategory(config, label);
+    const examples = Array.isArray(rawExamples) ? rawExamples : [rawExamples];
+    for (const example of examples) {
+      if (example === "best-free") {
+        const freeResult =
+          results.find((result) => result.id === "free") ??
+          results.find(
+            (result) => result.fundingOrder.length === 1 && result.fundingOrder[0] === "free",
+          ) ??
+          results.find((result) => result.name.toLowerCase().includes("free"));
+        const pick = freeResult?.ranked[0] ?? null;
+        rows.push({
+          example: "Best free model",
+          expected: expectedCategory?.id ?? label,
+          placement: freeResult && pick ? `${freeResult.id} (#${pick.rank})` : "no free pick",
+          modelId: pick?.modelId ?? null,
+          modelName: pick?.modelName ?? null,
+          score: pick?.score ?? null,
+          effectivePriceUsd: pick?.price.effective.blended ?? null,
+        });
+        continue;
+      }
+      const placements = placementsByModel.get(example) ?? [];
+      const placement =
+        (expectedCategory
+          ? placements.find((item) => item.categoryId === expectedCategory.id)
+          : undefined) ??
+        placements[0] ??
+        null;
+      const view = views.get(example) ?? null;
+      rows.push({
+        example,
+        expected: expectedCategory?.id ?? label,
+        placement: placement ? `${placement.categoryId} (#${placement.entry.rank})` : "not ranked",
+        modelId: example,
+        modelName: placement?.entry.modelName ?? null,
+        score: view?.score ?? placement?.entry.score ?? null,
+        effectivePriceUsd: placement?.entry.price.effective.blended ?? null,
+      });
+      if (!placement) {
+        notes.push(
+          `Calibration example "${example}" (expected ${expectedCategory?.id ?? label}) did not qualify in any category.`,
+        );
+      } else if (expectedCategory && placement.categoryId !== expectedCategory.id) {
+        notes.push(
+          `Calibration example "${example}" was expected in "${expectedCategory.id}" but is currently placed in "${placement.categoryId}".`,
+        );
+      }
+    }
+  }
+  if (rows.length === 0) notes.push("No calibration examples are configured.");
+  return { rows, notes };
+}
