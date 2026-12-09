@@ -184,6 +184,110 @@ describe("Artificial Analysis adapter", () => {
     expect(go?.speedTokensPerSecond).toBe(80);
   });
 
+  test("reads headline speed from performance_v3, preferring it over the legacy median", async () => {
+    const model = (extra: Record<string, unknown>) => ({
+      id: "aa-v3",
+      name: "V3 Model",
+      slug: "v3-model",
+      evaluations: {
+        artificial_analysis_intelligence_index: 50,
+        artificial_analysis_coding_index: null,
+        artificial_analysis_finance_and_accounting_index: 40,
+      },
+      ...extra,
+    });
+    const data = await artificialAnalysisAdapter.normalize(
+      snapshot("artificial-analysis", {
+        pages: [
+          {
+            data: [
+              model({
+                performance: { median_output_tokens_per_second: 80 },
+                performance_v3: { mean_output_tokens_per_second: 62 },
+              }),
+            ],
+          },
+        ],
+      }),
+      normalizeContext(),
+    );
+    const headline = data.scores.find(
+      (score) => score.scoreName === "artificial_analysis_intelligence_index",
+    );
+    expect(headline?.speedTokensPerSecond).toBe(62);
+    const specialist = data.scores.find(
+      (score) => score.scoreName === "artificial_analysis_finance_and_accounting_index",
+    );
+    expect(specialist?.speedTokensPerSecond).toBeNull();
+  });
+
+  test("falls back to the legacy performance median for stored snapshots without performance_v3", async () => {
+    const data = await artificialAnalysisAdapter.normalize(
+      snapshot("artificial-analysis", {
+        pages: [
+          {
+            data: [
+              {
+                id: "aa-legacy",
+                name: "Legacy Model",
+                slug: "legacy-model",
+                evaluations: { artificial_analysis_intelligence_index: 50 },
+                performance: { median_output_tokens_per_second: 80 },
+              },
+              {
+                id: "aa-legacy-null-v3",
+                name: "Legacy Null V3 Model",
+                slug: "legacy-null-v3-model",
+                evaluations: { artificial_analysis_intelligence_index: 50 },
+                performance_v3: null,
+                performance: { median_output_tokens_per_second: 71 },
+              },
+            ],
+          },
+        ],
+      }),
+      normalizeContext(),
+    );
+    expect(data.scores.find((score) => score.slug === "legacy-model")?.speedTokensPerSecond).toBe(
+      80,
+    );
+    expect(
+      data.scores.find((score) => score.slug === "legacy-null-v3-model")?.speedTokensPerSecond,
+    ).toBe(71);
+  });
+
+  test("keeps speed null, never zero, when performance_v3 and legacy performance carry no speed", async () => {
+    const entry = (id: string, extra: Record<string, unknown>) => ({
+      id,
+      name: `Model ${id}`,
+      slug: id,
+      evaluations: { artificial_analysis_intelligence_index: 50 },
+      ...extra,
+    });
+    const data = await artificialAnalysisAdapter.normalize(
+      snapshot("artificial-analysis", {
+        pages: [
+          {
+            data: [
+              entry("null-fields", {
+                performance_v3: { mean_output_tokens_per_second: null },
+                performance: { median_output_tokens_per_second: null },
+              }),
+              entry("null-v3-only", { performance_v3: null }),
+              entry("no-performance", {}),
+            ],
+          },
+        ],
+      }),
+      normalizeContext(),
+    );
+    const headline = data.scores.filter(
+      (score) => score.scoreName === "artificial_analysis_intelligence_index",
+    );
+    expect(headline.length).toBe(3);
+    expect(headline.every((score) => score.speedTokensPerSecond === null)).toBe(true);
+  });
+
   test("requires an API key instead of inventing scores", async () => {
     const ctx: FetchContext = {
       url: "https://aa.test/models",

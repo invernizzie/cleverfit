@@ -4,7 +4,7 @@ The category engine answers the product question: for each capability category, 
 
 ## Score source
 
-The default capability score is the Artificial Analysis headline Intelligence Index. The free API exposes the headline index, median speed, and several specialist indices (finance and accounting, strategy and operations, legal, healthcare, engineering, economics) where available. The API paginates 200 models per page across four pages. On 2026-12-08 (UTC 2026-12-09) the live run saw four pages and 782 models; 171 carried a non-null headline score, and the coding and agentic indices were null for every model. The adapter fetches all pages and records missing scores as unknown.
+The default capability score is the Artificial Analysis headline Intelligence Index. The free API exposes the headline index, Performance v3 mean speed (`performance_v3.mean_output_tokens_per_second`), and several specialist indices (finance and accounting, strategy and operations, legal, healthcare, engineering, economics) where available. The API paginates 200 models per page across four pages. On 2026-12-08 (UTC 2026-12-09) the live run saw four pages and 782 models; 171 carried a non-null headline score, and the coding and agentic indices were null for every model. The adapter fetches all pages and records missing scores as unknown.
 
 The engine therefore supports two score layers:
 

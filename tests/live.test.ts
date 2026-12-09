@@ -77,6 +77,8 @@ liveDescribe("live source contracts (CLEVERFIT_LIVE=1)", () => {
       (score) => score.scoreName === "artificial_analysis_intelligence_index",
     );
     expect(headline.length).toBeGreaterThan(0);
+    const withSpeed = headline.filter((score) => score.speedTokensPerSecond !== null);
+    expect(withSpeed.length).toBeGreaterThan(0);
     const coding = data.scores.filter(
       (score) => score.scoreName === "artificial_analysis_coding_index",
     );
@@ -88,7 +90,7 @@ liveDescribe("live source contracts (CLEVERFIT_LIVE=1)", () => {
     expect(coding.length).toBe(0);
     expect(agentic.length).toBe(0);
     console.info(
-      `AA live: ${pages} pages, ${headline.length} headline scores, coding=${coding.length}, agentic=${agentic.length}`,
+      `AA live: ${pages} pages, ${headline.length} headline scores, ${withSpeed.length} with speed, coding=${coding.length}, agentic=${agentic.length}`,
     );
   }, 120000);
 });
