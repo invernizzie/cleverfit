@@ -3,6 +3,11 @@ import { isAbsolute, resolve, sep } from "node:path";
 import { evaluateCategories } from "../categories/engine";
 import type { CleverfitConfig, LoadedConfig } from "../config/types";
 import { resolveProfile } from "../pricing/profile";
+import {
+  BUBBLE_PLOT_FILENAME,
+  buildBubblePlotData,
+  renderBubblePlotSvg,
+} from "../report/bubble-plot";
 import { buildCoverage } from "../report/coverage";
 import { diffReports } from "../report/diff";
 import { renderDiffMarkdown, renderMarkdown } from "../report/markdown";
@@ -32,6 +37,7 @@ export interface ReportResult {
   recommendations: Recommendations;
   reportDir: string;
   reportPath: string;
+  bubblePlotPath: string;
   recommendationsPath: string | null;
   diffPath: string | null;
   profile: WorkloadProfile;
@@ -205,6 +211,20 @@ export async function generateReport(options: ReportOptions): Promise<ReportResu
   const reportDir = timestampDirectory(outputDir, generatedAt);
   mkdirSync(reportDir, { recursive: true });
   const reportPath = resolve(reportDir, "report.md");
+  const bubblePlotPath = resolve(reportDir, BUBBLE_PLOT_FILENAME);
+  const labeledModelIds = new Set<string>();
+  if (evaluation.frontier) labeledModelIds.add(evaluation.frontier.modelId);
+  for (const category of evaluation.categories) {
+    const pick = category.ranked[0];
+    if (pick) labeledModelIds.add(pick.modelId);
+  }
+  const bubblePlot = buildBubblePlotData({
+    config,
+    catalog,
+    profile,
+    labeledModelIds,
+  });
+  const bubblePlotSvg = renderBubblePlotSvg(bubblePlot);
   const recommendationsPath = config.output.writeJson
     ? resolve(reportDir, "recommendations.json")
     : null;
@@ -216,8 +236,10 @@ export async function generateReport(options: ReportOptions): Promise<ReportResu
     catalog,
     profile,
     evaluation,
+    bubblePlot,
   });
   writeAtomic(reportPath, markdown);
+  writeAtomic(bubblePlotPath, bubblePlotSvg);
   if (recommendationsPath) {
     writeAtomic(recommendationsPath, `${JSON.stringify(recommendations, null, 2)}\n`);
   }
@@ -235,6 +257,7 @@ export async function generateReport(options: ReportOptions): Promise<ReportResu
     recommendations,
     reportDir,
     reportPath,
+    bubblePlotPath,
     recommendationsPath,
     diffPath,
     profile,

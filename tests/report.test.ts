@@ -19,6 +19,25 @@ describe("report output", () => {
     expect(markdown).toBe(readFileSync(GOLDEN, "utf8"));
   });
 
+  test("bubble plot is written beside report.md and embedded with a caption", async () => {
+    const result = await buildFixtureReport();
+    expect(result.bubblePlotPath.endsWith("/bubble-plot.svg")).toBe(true);
+    expect(existsSync(result.bubblePlotPath)).toBe(true);
+    const svg = readFileSync(result.bubblePlotPath, "utf8");
+    expect(svg.startsWith(`<?xml version="1.0" encoding="UTF-8"?>`)).toBe(true);
+    expect(svg).toContain('data-model-id="acme/go-model"');
+    expect(svg).toContain('data-model-id="acme/free-model"');
+    expect(svg).toContain('data-model-id="acme/or-only"');
+    expect(svg).not.toContain("<script");
+    const markdown = readFileSync(result.reportPath, "utf8");
+    expect(markdown).toContain("## Model landscape");
+    expect(markdown).toContain("](bubble-plot.svg)");
+    expect(markdown).toContain("Bubble plot of headline AA Intelligence Index");
+    expect(markdown).toContain("USD per 1M tokens");
+    expect(markdown).toContain("catalog generated 2026-01-02T00:00:00Z");
+    expect(markdown).toContain("with no headline AA Intelligence Index score");
+  });
+
   test("recommendations.json carries the versioned schema and ranked evidence", async () => {
     const result = await buildFixtureReport();
     expect(result.recommendationsPath).not.toBeNull();
@@ -45,6 +64,7 @@ describe("report output", () => {
     for (const heading of [
       "# cleverfit report",
       "## Source status",
+      "## Model landscape",
       "## Free",
       "## Workhorse",
       "## Almost-frontier",
@@ -73,6 +93,9 @@ describe("report output", () => {
     const first = await buildFixtureReport(config);
     const second = await buildFixtureReport(config);
     expect(readFileSync(second.reportPath, "utf8")).toBe(readFileSync(first.reportPath, "utf8"));
+    expect(readFileSync(second.bubblePlotPath, "utf8")).toBe(
+      readFileSync(first.bubblePlotPath, "utf8"),
+    );
   });
 
   test("secrets never appear in reports or JSON", async () => {
