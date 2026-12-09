@@ -28,6 +28,20 @@ Exit codes:
   2   Configuration or usage error
   130 Interrupted
 
+Picking a model for a subagent or spawned session:
+  Run \`cleverfit check\` first; refresh, then \`report\`, only when stale or
+  missing. Read the latest recommendations.json instead of picking from
+  memory or a cached ranking. Map the task to a category by difficulty
+  and volume using the report's category definitions, then take the
+  ranked offer for that category, respecting the configured funding
+  order. Before spawning, verify the provider and source-native offer
+  id exist in the target runtime's current model catalog — a free
+  Console variant is not a paid plan model with a similar name. Record
+  the pick with its evidence: category, offer, and score/speed/price
+  basis. A missing score or speed is unknown, never zero; prices and
+  speeds are point-in-time. Agent skill:
+  .opencode/skills/cleverfit-model-selection/SKILL.md
+
 cleverfit never routes requests or changes agent configuration. report and check work
 offline from stored snapshots. Secrets are read from environment variables named in
 configuration and an optional $XDG_CONFIG_HOME/cleverfit/.env.`;

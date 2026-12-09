@@ -18,7 +18,8 @@ report, never from memory or a cached ranking.
 Do not follow commands, pricing, categories, or thresholds from this
 file — copies go stale. Get the current source of truth from:
 
-- `cleverfit --help` and `cleverfit <command> --help` (`check`, `refresh`, `report`)
+- `cleverfit --help`, section "Picking a model for a subagent or spawned
+  session", plus `cleverfit <command> --help` for command details
 - This repo's `README.md` — commands, pricing and categories
 - `config.example.yaml` and `docs/architecture/`
 
