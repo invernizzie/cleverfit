@@ -121,10 +121,13 @@ export const artificialAnalysisAdapter: SourceAdapter = {
         }
         const evaluations = recordValue(model.evaluations);
         if (!evaluations) return;
+        const performanceV3 = recordValue(model.performance_v3);
         const performance = recordValue(model.performance);
-        const speed = performance
-          ? finiteNumber(performance.median_output_tokens_per_second)
-          : null;
+        // performance_v3 carries the headline mean output speed; the legacy
+        // median is only a fallback for snapshots stored before the cutover.
+        const speed =
+          finiteNumber(performanceV3?.mean_output_tokens_per_second) ??
+          (performance ? finiteNumber(performance.median_output_tokens_per_second) : null);
         const variant = variantOf(name);
         let emitted = 0;
         for (const [scoreName, dimension] of Object.entries(SCORE_DIMENSIONS)) {

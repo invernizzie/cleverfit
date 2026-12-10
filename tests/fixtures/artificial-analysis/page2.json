@@ -26,7 +26,7 @@
         "price_1m_cache_hit_tokens": null,
         "price_1m_cache_write_tokens": null
       },
-      "performance": { "median_output_tokens_per_second": 50 }
+      "performance_v3": { "mean_output_tokens_per_second": 50 }
     },
     {
       "id": "aa-or-only",
@@ -51,7 +51,7 @@
         "price_1m_cache_hit_tokens": null,
         "price_1m_cache_write_tokens": null
       },
-      "performance": { "median_output_tokens_per_second": 45 }
+      "performance_v3": { "mean_output_tokens_per_second": 45 }
     }
   ]
 }
