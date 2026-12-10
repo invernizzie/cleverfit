@@ -32,7 +32,9 @@ describe("report output", () => {
     const markdown = readFileSync(result.reportPath, "utf8");
     expect(markdown).toContain("## Model landscape");
     expect(markdown).toContain("](bubble-plot.svg)");
-    expect(markdown).toContain("Bubble plot of headline AA Intelligence Index");
+    expect(markdown).toContain("Bubble plot of effective blended price in USD per 1M tokens");
+    expect(markdown).toContain("(x, asinh scale with a $0.10 knee");
+    expect(markdown).toContain("headline AA Intelligence Index (y)");
     expect(markdown).toContain("USD per 1M tokens");
     expect(markdown).toContain("catalog generated 2026-01-02T00:00:00Z");
     expect(markdown).toContain("with no headline AA Intelligence Index score");

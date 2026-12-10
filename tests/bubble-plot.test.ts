@@ -373,6 +373,15 @@ describe("bubble SVG rendering", () => {
     const svg = renderBubblePlotSvg(sampleData());
     expect(svg).toContain("Artificial Analysis Intelligence Index (headline score)");
     expect(svg).toContain("Effective blended price (USD per 1M tokens, asinh scale)");
+    // Price is the horizontal axis (label below the plot); intelligence is the
+    // rotated vertical axis label.
+    expect(svg).toContain(
+      'text-anchor="middle">Effective blended price (USD per 1M tokens, asinh scale)</text>',
+    );
+    expect(svg).toContain('transform="rotate(-90 26 ');
+    expect(svg).toContain(">Artificial Analysis Intelligence Index (headline score)</text>");
+    expect(svg).toContain("Horizontal axis: effective blended price in USD per 1M tokens");
+    expect(svg).toContain("Vertical axis: headline AA Intelligence Index score");
     expect(svg).toContain(">25 tok/s<");
     expect(svg).toContain(">100 tok/s<");
     expect(svg).toContain(">400 tok/s<");
@@ -415,6 +424,11 @@ describe("bubble SVG rendering", () => {
     expect(caption).toContain("headline AA scores fetched 2026-01-02");
     expect(caption).toContain("selected offers fetched 2026-01-02");
     expect(caption).toContain("USD per 1M tokens");
+    expect(caption).toContain("(x, asinh scale with a $0.10 knee; tick labels are true prices)");
+    expect(caption).toContain("headline AA Intelligence Index (y)");
+    expect(bubblePlotAltText(data)).toContain(
+      "effective blended price in USD per 1M tokens (horizontal axis, asinh scale) versus headline AA Intelligence Index (vertical axis)",
+    );
     expect(caption).toContain(
       "bubble area is proportional to speed".replace("bubble area", "Bubble area"),
     );

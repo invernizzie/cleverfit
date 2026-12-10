@@ -21,17 +21,20 @@
  * - Offer: the model's selected best *fundable* offer, chosen by the configured
  *   funding order first, then lowest effective blended price, then offer id.
  *   Reference-only offers never supply a bubble (they are not purchasable).
- * - X: headline Artificial Analysis Intelligence Index score
- *   (`artificial_analysis_intelligence_index`), regardless of any other
- *   configured specialist score name. Models without a finite headline score
- *   are omitted and counted (`omittedNoHeadlineScore`).
- * - Y: that offer's effective blended price in USD per 1M tokens for the run
+ * - X: that offer's effective blended price in USD per 1M tokens for the run
  *   workload profile (the same `effectivePrice` the tables use), positioned on
  *   an asinh scale with a $0.10 knee so $0 and sub-$0.10 subscription prices
- *   stay distinguishable from multi-dollar prices. Tick labels are true
- *   prices. Models whose fundable offers have no available, finite,
- *   non-negative effective price are omitted and counted separately
+ *   stay distinguishable from multi-dollar prices. (A linear X would crush
+ *   the cheap end onto the axis; a log X is undefined at $0 for free models.
+ *   The asinh scale is linear near $0 and logarithmic for large prices, and
+ *   tick labels are true prices.) Models whose fundable offers have no
+ *   available, finite, non-negative effective price are omitted and counted
  *   (`omittedNoFundableOffer`, `omittedNoAvailablePrice`).
+ * - Y: headline Artificial Analysis Intelligence Index score
+ *   (`artificial_analysis_intelligence_index`), regardless of any other
+ *   configured specialist score name, on a linear scale. Models without a
+ *   finite headline score are omitted and counted
+ *   (`omittedNoHeadlineScore`).
  * - Size: bubble *area* is proportional to speed in output tokens/s
  *   (radius = 2 * sqrt(speed)), matching the speed the tables report
  *   (configured-score row, else headline row, else any row with a speed).
@@ -319,7 +322,7 @@ function omittedTotal(data: BubblePlotData): number {
 }
 
 export function bubblePlotAltText(data: BubblePlotData): string {
-  return `Bubble plot of headline AA Intelligence Index (horizontal axis) versus effective blended price in USD per 1M tokens (vertical axis, asinh scale). Each bubble is one model; bubble area is proportional to speed in output tokens per second. ${data.points.length} models plotted, ${omittedTotal(data)} omitted.`;
+  return `Bubble plot of effective blended price in USD per 1M tokens (horizontal axis, asinh scale) versus headline AA Intelligence Index (vertical axis). Each bubble is one model; bubble area is proportional to speed in output tokens per second. ${data.points.length} models plotted, ${omittedTotal(data)} omitted.`;
 }
 
 function formatFetchedRange(from: string | null, to: string | null): string {
@@ -338,8 +341,8 @@ export function bubblePlotCaption(data: BubblePlotData): string {
   ];
   return [
     `Bubble plot: one bubble per model (${plotted} plotted of ${data.totalModels} catalog models), ` +
-      `positioned by headline AA Intelligence Index (x) and the selected best fundable offer's effective ` +
-      `blended price in USD per 1M tokens (y, asinh scale with a $0.10 knee; tick labels are true prices). ` +
+      `positioned by the selected best fundable offer's effective blended price in USD per 1M tokens ` +
+      `(x, asinh scale with a $0.10 knee; tick labels are true prices) and headline AA Intelligence Index (y). ` +
       `Bubble area is proportional to speed in output tokens/s (legend references: 25, 100, and 400 tok/s); ` +
       `${data.unknownSpeedCount} plotted model(s) have unknown speed and are drawn as hollow dashed bubbles ` +
       `of a fixed size that is not to scale. ` +
@@ -351,13 +354,13 @@ export function bubblePlotCaption(data: BubblePlotData): string {
   ].join("");
 }
 
-interface XScale {
+interface ScoreScale {
   lo: number;
   hi: number;
   ticks: number[];
 }
 
-function computeXScale(points: BubblePoint[]): XScale {
+function computeScoreScale(points: BubblePoint[]): ScoreScale {
   if (points.length === 0) {
     return { lo: 0, hi: 100, ticks: [0, 25, 50, 75, 100] };
   }
@@ -389,13 +392,13 @@ function computeXScale(points: BubblePoint[]): XScale {
   return { lo: round(tickLo, 6), hi: round(tickHi, 6), ticks };
 }
 
-interface YScale {
+interface PriceScale {
   topPrice: number;
   ticks: number[];
   step: number;
 }
 
-function computeYScale(points: BubblePoint[]): YScale {
+function computePriceScale(points: BubblePoint[]): PriceScale {
   const maxPrice = points.reduce((acc, point) => Math.max(acc, point.priceUsdPer1m), 0);
   const displayMax = maxPrice > 0 ? maxPrice : 1;
   const step = niceStep(displayMax, 5) || 0.2;
@@ -428,20 +431,20 @@ function truncateLabel(name: string): string {
 }
 
 export function renderBubblePlotSvg(data: BubblePlotData): string {
-  const xScale = computeXScale(data.points);
-  const yScale = computeYScale(data.points);
+  const scoreScale = computeScoreScale(data.points);
+  const priceScale = computePriceScale(data.points);
   const plotWidth = PLOT_RIGHT - PLOT_LEFT;
   const plotHeight = PLOT_BOTTOM - PLOT_TOP;
-  const topScale = priceScaleValue(yScale.topPrice) || 1;
-  const xFor = (score: number) =>
-    PLOT_LEFT + ((score - xScale.lo) / (xScale.hi - xScale.lo)) * plotWidth;
-  const yFor = (price: number) => PLOT_BOTTOM - (priceScaleValue(price) / topScale) * plotHeight;
+  const topScale = priceScaleValue(priceScale.topPrice) || 1;
+  const xFor = (price: number) => PLOT_LEFT + (priceScaleValue(price) / topScale) * plotWidth;
+  const yFor = (score: number) =>
+    PLOT_BOTTOM - ((score - scoreScale.lo) / (scoreScale.hi - scoreScale.lo)) * plotHeight;
 
   const alt = bubblePlotAltText(data);
   const desc =
-    `Scatter bubble plot of ${data.points.length} models. Horizontal axis: headline AA Intelligence Index score. ` +
-    `Vertical axis: effective blended price in USD per 1M tokens for each model's selected best fundable offer, ` +
-    `on an asinh scale with a $0.10 knee (tick labels are true prices; $0 sits on the axis). ` +
+    `Scatter bubble plot of ${data.points.length} models. Horizontal axis: effective blended price in USD per 1M tokens ` +
+    `for each model's selected best fundable offer, on an asinh scale with a $0.10 knee (tick labels are true prices; $0 sits on the axis). ` +
+    `Vertical axis: headline AA Intelligence Index score. ` +
     `Bubble area is proportional to speed in output tokens per second, with legend references at 25, 100, and 400 tok/s. ` +
     `${data.unknownSpeedCount} plotted model(s) have unknown speed and use hollow dashed bubbles of fixed size, not to scale. ` +
     `Omitted: ${data.omittedNoHeadlineScore} with no headline score, ${data.omittedNoFundableOffer} with no fundable offer, ` +
@@ -462,19 +465,19 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
     `<rect x="0" y="0" width="${BUBBLE_PLOT_WIDTH}" height="${BUBBLE_PLOT_HEIGHT}" fill="#ffffff"/>`,
   );
   lines.push(
-    `<text x="${PLOT_LEFT}" y="30" font-family="sans-serif" font-size="20" font-weight="bold" fill="#111111">Model landscape: intelligence vs effective price</text>`,
+    `<text x="${PLOT_LEFT}" y="30" font-family="sans-serif" font-size="20" font-weight="bold" fill="#111111">Model landscape: effective price vs intelligence</text>`,
   );
   lines.push(
     `<text x="${PLOT_LEFT}" y="48" font-family="sans-serif" font-size="12" fill="#444444">One bubble per model (selected best fundable offer) · bubble area ∝ speed in output tok/s · hollow dashed = speed unknown</text>`,
   );
 
-  for (const tick of xScale.ticks) {
+  for (const tick of priceScale.ticks) {
     const x = coord(xFor(tick));
     lines.push(
       `<line x1="${x}" y1="${PLOT_TOP}" x2="${x}" y2="${PLOT_BOTTOM}" stroke="#dde3e8" stroke-width="1"/>`,
     );
   }
-  for (const tick of yScale.ticks) {
+  for (const tick of scoreScale.ticks) {
     const y = coord(yFor(tick));
     lines.push(
       `<line x1="${PLOT_LEFT}" y1="${y}" x2="${PLOT_RIGHT}" y2="${y}" stroke="#dde3e8" stroke-width="1"/>`,
@@ -485,8 +488,8 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
   lines.push(`<g clip-path="url(#bubble-plot-clip)">`);
   const labelLines: string[] = [];
   for (const point of data.points) {
-    const cx = xFor(point.score);
-    const cy = yFor(point.priceUsdPer1m);
+    const cx = xFor(point.priceUsdPer1m);
+    const cy = yFor(point.score);
     const speedText =
       point.speed !== null
         ? `speed ${point.speed.toFixed(1)} output tok/s`
@@ -533,21 +536,21 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
     `<rect x="${PLOT_LEFT}" y="${PLOT_TOP}" width="${plotWidth}" height="${plotHeight}" fill="none" stroke="#666666" stroke-width="1"/>`,
   );
 
-  for (const tick of xScale.ticks) {
+  for (const tick of priceScale.ticks) {
     lines.push(
-      `<text x="${coord(xFor(tick))}" y="${PLOT_BOTTOM + 18}" font-family="sans-serif" font-size="11" fill="#111111" text-anchor="middle">${xmlEscape(formatScoreTick(tick))}</text>`,
+      `<text x="${coord(xFor(tick))}" y="${PLOT_BOTTOM + 18}" font-family="sans-serif" font-size="11" fill="#111111" text-anchor="middle">${xmlEscape(formatPriceTick(tick, priceScale.step))}</text>`,
     );
   }
-  for (const tick of yScale.ticks) {
+  for (const tick of scoreScale.ticks) {
     lines.push(
-      `<text x="${PLOT_LEFT - 8}" y="${coord(yFor(tick) + 4)}" font-family="sans-serif" font-size="11" fill="#111111" text-anchor="end">${xmlEscape(formatPriceTick(tick, yScale.step))}</text>`,
+      `<text x="${PLOT_LEFT - 8}" y="${coord(yFor(tick) + 4)}" font-family="sans-serif" font-size="11" fill="#111111" text-anchor="end">${xmlEscape(formatScoreTick(tick))}</text>`,
     );
   }
   lines.push(
-    `<text x="${coord((PLOT_LEFT + PLOT_RIGHT) / 2)}" y="${PLOT_BOTTOM + 42}" font-family="sans-serif" font-size="13" fill="#111111" text-anchor="middle">Artificial Analysis Intelligence Index (headline score)</text>`,
+    `<text x="${coord((PLOT_LEFT + PLOT_RIGHT) / 2)}" y="${PLOT_BOTTOM + 42}" font-family="sans-serif" font-size="13" fill="#111111" text-anchor="middle">Effective blended price (USD per 1M tokens, asinh scale)</text>`,
   );
   lines.push(
-    `<text x="26" y="${coord((PLOT_TOP + PLOT_BOTTOM) / 2)}" font-family="sans-serif" font-size="13" fill="#111111" text-anchor="middle" transform="rotate(-90 26 ${coord((PLOT_TOP + PLOT_BOTTOM) / 2)})">Effective blended price (USD per 1M tokens, asinh scale)</text>`,
+    `<text x="26" y="${coord((PLOT_TOP + PLOT_BOTTOM) / 2)}" font-family="sans-serif" font-size="13" fill="#111111" text-anchor="middle" transform="rotate(-90 26 ${coord((PLOT_TOP + PLOT_BOTTOM) / 2)})">Artificial Analysis Intelligence Index (headline score)</text>`,
   );
 
   // Bubble-size legend: at least three known reference speeds, plus the hollow style.

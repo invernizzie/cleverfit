@@ -95,7 +95,7 @@ function bubblePlotSection(data: BubblePlotData): string[] {
   return [
     "## Model landscape",
     "",
-    "Overview only — the category tables below remain authoritative. Each bubble is one model, positioned by headline AA Intelligence Index and the effective blended price of its selected best fundable offer; bubble area encodes speed.",
+    "Overview only — the category tables below remain authoritative. Each bubble is one model, positioned by the effective blended price of its selected best fundable offer (x) and headline AA Intelligence Index (y); bubble area encodes speed.",
     "",
     `![${bubblePlotAltText(data)}](${BUBBLE_PLOT_FILENAME})`,
     "",
@@ -523,7 +523,7 @@ function methodologySection(input: MarkdownInput): string[] {
     "- Report generation is offline over stored catalog data and makes no network requests.",
   );
   lines.push(
-    "- The model-landscape bubble plot (bubble-plot.svg) is generated offline from the same catalog: headline AA Intelligence Index (x), effective blended USD per 1M tokens for the selected best fundable offer (y, asinh scale), and speed (bubble area). Models it cannot place are counted in its caption; hollow dashed bubbles have unknown speed and are not to scale.",
+    "- The model-landscape bubble plot (bubble-plot.svg) is generated offline from the same catalog: effective blended USD per 1M tokens for the selected best fundable offer (x, asinh scale), headline AA Intelligence Index (y), and speed (bubble area). Models it cannot place are counted in its caption; hollow dashed bubbles have unknown speed and are not to scale.",
   );
   lines.push("");
   lines.push("Privacy:");
