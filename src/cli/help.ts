@@ -39,7 +39,7 @@ Picking a model for a subagent or spawned session:
   Console variant is not a paid plan model with a similar name. Record
   the pick with its evidence: category, offer, and score/speed/price
   basis. A missing score or speed is unknown, never zero; prices and
-  speeds are point-in-time. Agent skill:
+  speeds are point-in-time. Agent skill (relative to the cleverfit repo root):
   .opencode/skills/cleverfit-model-selection/SKILL.md
 
 cleverfit never routes requests or changes agent configuration. report and check work
