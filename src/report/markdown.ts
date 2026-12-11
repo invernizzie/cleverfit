@@ -11,6 +11,12 @@ import type {
   WorkloadProfile,
 } from "../types";
 import { formatNumber, formatPercent, formatUsd, markdownInline } from "../util/text";
+import {
+  BUBBLE_PLOT_FILENAME,
+  type BubblePlotData,
+  bubblePlotAltText,
+  bubblePlotCaption,
+} from "./bubble-plot";
 
 export interface MarkdownInput {
   recommendations: Recommendations;
@@ -18,6 +24,7 @@ export interface MarkdownInput {
   catalog: Catalog;
   profile: WorkloadProfile;
   evaluation: CategoryEvaluation;
+  bubblePlot?: BubblePlotData;
 }
 
 function cell(value: string | number | null | undefined): string {
@@ -82,6 +89,19 @@ function profileAssumptions(profile: WorkloadProfile): string[] {
   }
   for (const assumption of profile.assumptions ?? []) lines.push(assumption);
   return lines;
+}
+
+function bubblePlotSection(data: BubblePlotData): string[] {
+  return [
+    "## Model landscape",
+    "",
+    "Overview only — the category tables below remain authoritative. Each bubble is one model, positioned by the effective blended price of its selected best fundable offer (x) and headline AA Intelligence Index (y); bubble area encodes speed.",
+    "",
+    `![${bubblePlotAltText(data)}](${BUBBLE_PLOT_FILENAME})`,
+    "",
+    markdownInline(bubblePlotCaption(data)),
+    "",
+  ];
 }
 
 function entryRow(entry: CategoryEntry): string {
@@ -502,6 +522,9 @@ function methodologySection(input: MarkdownInput): string[] {
   lines.push(
     "- Report generation is offline over stored catalog data and makes no network requests.",
   );
+  lines.push(
+    "- The model-landscape bubble plot (bubble-plot.svg) is generated offline from the same catalog: effective blended USD per 1M tokens for the selected best fundable offer (x, asinh scale), headline AA Intelligence Index (y), and speed (bubble area). Models it cannot place are counted in its caption; hollow dashed bubbles have unknown speed and are not to scale.",
+  );
   lines.push("");
   lines.push("Privacy:");
   lines.push("");
@@ -557,6 +580,9 @@ export function renderMarkdown(input: MarkdownInput): string {
     `- Output is deterministic for the same catalog and configuration apart from timestamps and paths.`,
   );
   lines.push("");
+  if (input.bubblePlot) {
+    lines.push(...bubblePlotSection(input.bubblePlot));
+  }
   for (const category of recommendations.categories) {
     lines.push(...categorySection(category, config, evaluation));
   }

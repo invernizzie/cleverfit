@@ -139,6 +139,7 @@ async function runReport(args: CliArgs, loaded: LoadedConfig): Promise<number> {
       ok: true,
       reportDir: result.reportDir,
       reportPath: result.reportPath,
+      bubblePlotPath: result.bubblePlotPath,
       recommendationsPath: result.recommendationsPath,
       diffPath: result.diffPath,
       generatedAt: result.recommendations.generatedAt,
@@ -158,6 +159,7 @@ async function runReport(args: CliArgs, loaded: LoadedConfig): Promise<number> {
     });
   } else {
     process.stdout.write(`Report: ${result.reportPath}\n`);
+    process.stdout.write(`Plot:   ${result.bubblePlotPath}\n`);
     if (result.recommendationsPath) {
       process.stdout.write(`JSON:   ${result.recommendationsPath}\n`);
     }

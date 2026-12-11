@@ -24,6 +24,14 @@ export { generateReport, readCatalog } from "./core/report";
 export type { PricingContext } from "./pricing/engine";
 export { effectivePrice, fundingSourceMap } from "./pricing/engine";
 export { resolveProfile } from "./pricing/profile";
+export type { BubblePlotData, BubblePlotInput, BubblePoint } from "./report/bubble-plot";
+export {
+  BUBBLE_PLOT_FILENAME,
+  bubblePlotAltText,
+  bubblePlotCaption,
+  buildBubblePlotData,
+  renderBubblePlotSvg,
+} from "./report/bubble-plot";
 export { SnapshotStore } from "./snapshot/store";
 export type {
   Allowance,

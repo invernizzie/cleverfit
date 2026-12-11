@@ -27,6 +27,14 @@ Generated 2026-01-02T00:00:00Z · cleverfit 0.1.0 · catalog schema 1 · profile
 - Funding coverage: free covers \[opencode, openrouter\]; go = opencode-go (subscription, plan go, $10.00/month); openrouter = openrouter (payg, 5.50% fee). Free covers OpenCode Console (opencode) and OpenRouter, not OpenCode Go; Go included models are subscription:go.
 - Output is deterministic for the same catalog and configuration apart from timestamps and paths.
 
+## Model landscape
+
+Overview only — the category tables below remain authoritative. Each bubble is one model, positioned by the effective blended price of its selected best fundable offer (x) and headline AA Intelligence Index (y); bubble area encodes speed.
+
+![Bubble plot of effective blended price in USD per 1M tokens (horizontal axis, asinh scale) versus headline AA Intelligence Index (vertical axis). Each bubble is one model; bubble area is proportional to speed in output tokens per second. 3 models plotted, 4 omitted.](bubble-plot.svg)
+
+Bubble plot: one bubble per model (3 plotted of 7 catalog models), positioned by the selected best fundable offer&#39;s effective blended price in USD per 1M tokens (x, asinh scale with a $0.10 knee; tick labels are true prices) and headline AA Intelligence Index (y). Bubble area is proportional to speed in output tokens/s (legend references: 25, 100, and 400 tok/s); 0 plotted model(s) have unknown speed and are drawn as hollow dashed bubbles of a fixed size that is not to scale. Omitted: 3 with no headline AA Intelligence Index score; 1 with a headline score but no fundable offer; 0 with fundable offers but no available effective price. Data: catalog generated 2026-01-02T00:00:00Z; headline AA scores fetched 2026-01-02; selected offers fetched 2026-01-02. The text tables remain authoritative.
+
 ## Free — Best no-cost option for low-stakes work
 
 Funding order: `free` · Selection: `best_score` · Qualifying: 1 · Selected class: **free**
@@ -233,6 +241,7 @@ Data:
 - Catalog generated 2026-01-02T00:00:00Z with schema version 1. Source dates are shown above; stale sources fall back to their last successful snapshot.
 - The Artificial Analysis free tier exposes the headline Intelligence Index and specialist indices where available. Its coding and agentic indices are null on the free tier; missing scores are recorded as unknown, never zero. The headline index is the default capability score.
 - Report generation is offline over stored catalog data and makes no network requests.
+- The model-landscape bubble plot (bubble-plot.svg) is generated offline from the same catalog: effective blended USD per 1M tokens for the selected best fundable offer (x, asinh scale), headline AA Intelligence Index (y), and speed (bubble area). Models it cannot place are counted in its caption; hollow dashed bubbles have unknown speed and are not to scale.
 
 Privacy:
 

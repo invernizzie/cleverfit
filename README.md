@@ -46,7 +46,7 @@ import { loadConfig, refreshSources, generateReport } from "cleverfit";
 |---|---|
 | `cleverfit init [--force]` | Create a commented config file and print its path. Never writes secrets. |
 | `cleverfit refresh [--offline] [--source <id>]` | Fetch enabled sources into immutable snapshots and write `catalog.json`. |
-| `cleverfit report [--profile <id>] [--output <dir>] [--no-diff]` | Write `report.md`, `recommendations.json`, and optionally `diff.md` from stored data. |
+| `cleverfit report [--profile <id>] [--output <dir>] [--no-diff]` | Write `report.md` (embedding `bubble-plot.svg`), `recommendations.json`, and optionally `diff.md` from stored data. |
 | `cleverfit check [--strict]` | Report configuration, source status, snapshot age, coverage, and missing scores. |
 | `cleverfit usage import --opencode [--db <path>] [--profile <id>]` | Read OpenCode's SQLite database read-only and write an aggregate workload profile. |
 | `cleverfit sources list` | List configured sources and their last known status. |
@@ -84,6 +84,7 @@ Data lives under `$XDG_DATA_HOME/cleverfit` by default:
   latest.json
   reports/<timestamp>/
     report.md
+    bubble-plot.svg
     recommendations.json
     diff.md
 ```
