@@ -4,6 +4,21 @@ All notable changes to cleverfit are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Per-category `rank_by_funding` (YAML) / `rankByFunding` (TS) option, default `true`. Set it to `false` to make funding class an eligibility allow-list only: the selection strategy is then primary (for `best_score`/`best_score_under_ceiling`: score descending, then effective price, then speed), the representative offer is the lowest effective price, and near misses sort score-first. `CategoryResult` in `recommendations.json` carries the additive `rankByFunding` field; `schemaVersion` stays 1.
+
+### Changed
+
+- The default almost-frontier category now sets `rank_by_funding: false` and `score_delta` 22 (was 25): against the pinned Gemini 4 Neon frontier (62), the score floor is `max(62 − 22, 62 × 0.59) = max(40, 36.58) = 40` (was 37). On the 2026-12-14 catalog Muse Spark 1.3 (37) falls below the floor, leaving Muse Ember 1.1 (41) and Step-5 (40) ranked, in score order.
+- Batch offers are never category representatives, for ranked entries or near misses, in any category: a model's representative is its best non-batch offer, and a (model, reasoning variant) whose offers in a category are all batch has no ranked or near-miss entry. On the 2026-12-14 catalog the full workhorse list goes from 21 to 14 qualifiers (displayed top 10 unchanged); free and almost-frontier displayed lists had no batch representatives.
+
+### Notes
+
+- The first report after this change may show ranking moves in the diff (almost-frontier reordering and the raised floor); those are ranking-policy changes, not catalog data changes.
+
 ## [0.1.0] - 2026-12-08
 
 ### Added

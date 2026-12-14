@@ -34,8 +34,13 @@ describe("configuration contract", () => {
     expect(config.catalog.scoreName).toBe("artificial_analysis_intelligence_index");
     expect(config.catalog.frontierModel).toBe("google/gemini-4-neon");
     const almost = config.categories.find((category) => category.id === "almost-frontier");
-    expect(almost?.scoreDelta).toBe(25);
+    expect(almost?.scoreDelta).toBe(22);
     expect(almost?.scoreFraction).toBe(0.59);
+    expect(almost?.rankByFunding).toBe(false);
+    expect(config.categories.find((category) => category.id === "free")?.rankByFunding).toBe(true);
+    expect(config.categories.find((category) => category.id === "workhorse")?.rankByFunding).toBe(
+      true,
+    );
     expect(almost?.minSpeed).toBe(30);
     expect(almost?.costCeiling).toEqual({
       kind: "fraction_of_frontier",
@@ -90,6 +95,35 @@ describe("configuration contract", () => {
     expect(() => parseConfig({ categories: [{ id: "x", nope: true }] }, "<test>")).toThrow(
       /unknown key "nope"/,
     );
+  });
+
+  test("rank_by_funding defaults to true, parses explicit values, and rejects bad shapes", () => {
+    const bare = { id: "x", name: "X", intended_use: "test" };
+    expect(parseConfig({ categories: [bare] }, "<test>").categories[0]?.rankByFunding).toBe(true);
+    expect(
+      parseConfig({ categories: [{ ...bare, rank_by_funding: false }] }, "<test>").categories[0]
+        ?.rankByFunding,
+    ).toBe(false);
+    expect(
+      parseConfig({ categories: [{ ...bare, rank_by_funding: true }] }, "<test>").categories[0]
+        ?.rankByFunding,
+    ).toBe(true);
+    expect(() =>
+      parseConfig({ categories: [{ ...bare, rank_by_funding: "false" }] }, "<test>"),
+    ).toThrow(/"rank_by_funding" must be true or false/);
+    expect(() => parseConfig({ categories: [{ ...bare, rank_by_funding: 1 }] }, "<test>")).toThrow(
+      /"rank_by_funding" must be true or false/,
+    );
+    expect(() =>
+      parseConfig({ categories: [{ ...bare, rank_by_fundingg: false }] }, "<test>"),
+    ).toThrow(/unknown key "rank_by_fundingg"/);
+    // Built-in defaults: funding ranking on free/workhorse, opted out on
+    // almost-frontier; template parity is covered by the contract test above.
+    expect(defaultConfig().categories.map((category) => category.rankByFunding)).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 
   test("x- extension keys are allowed", () => {

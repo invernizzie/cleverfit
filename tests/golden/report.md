@@ -89,7 +89,7 @@ Near misses (one criterion short):
 
 ## Almost-frontier — Near-frontier capability at a fraction of the frontier cost
 
-Funding order: `free` → `subscription` → `payg` · Selection: `best_score_under_ceiling` · Qualifying: 1
+Funding classes: `free`, `subscription`, `payg` (eligibility only) · Selection: `best_score_under_ceiling` (primary) · Qualifying: 1
 
 Thresholds: score floor 26.55 (frontier_delta); speed floor 30; context minimum none; rate limit none; price ceiling $0.0037/1M; max results 10.
 
@@ -109,13 +109,13 @@ Evidence:
 - Offer opencode-go go-model (catalog opencode-go/go-model/go), source adapter opencode-go, fetched 2026-01-02.
 
 Near misses (one criterion short):
+- **payg**: Acme: OpenRouter Only — score 35.00, $0.0877/1M effective blended; failed price: effective blended $0.0877/1M is above the ceiling $0.0037/1M.
 - **free**: Free Model — score 20.00, $0.0000/1M effective blended; failed score: score 20.00 is below the category floor 26.55.
 - **subscription**: Go Free — score unscored, $0.0000/1M effective blended, 0.0% exclusive-use allowance; failed score: no artificial\_analysis\_intelligence\_index score; category floor is 26.55.
-- **payg**: Acme: OpenRouter Only — score 35.00, $0.0877/1M effective blended; failed price: effective blended $0.0877/1M is above the ceiling $0.0037/1M.
 
 > Subscription accounting: plan outlay $10.00/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and is not summed into a portfolio.
 
-- Score floor = max(frontier 45.00 − 25, frontier × 0.59) = 26.55.
+- Score floor = max(frontier 45.00 − 22, frontier × 0.59) = 26.55.
 - Relative ceiling = frontier $0.0311/1M from opencode-go/go-model/go × 0.12 = $0.0037/1M.
 
 6 offer(s) were excluded from this category; see coverage for the recorded reasons (showing up to 25).
@@ -231,18 +231,18 @@ cleverfit is an advisory analysis tool. It does not route requests, choose a mod
 Pricing:
 
 - All prices are USD per 1M tokens. The blended price is computed from the configured workload shares (10.0% input, 2.0% output, 87.0% cache read, 1.0% cache write); no provider-published blend is assumed.
-- Funding order: free → subscription → payg. Priority applies only after a candidate meets the category's capability and eligibility criteria.
+- Funding order: free → subscription → payg. Priority applies only after a candidate meets the category's capability and eligibility criteria. Categories that opt out of funding ranking (Almost-frontier) use funding class as eligibility only there — it is not a ranking key in those categories.
 - Funding coverage: free covers \[opencode, openrouter\]; go = opencode-go (subscription, plan go, $10.00/month); openrouter = openrouter (payg, 5.50% fee). Free covers OpenCode Console (opencode) and OpenRouter, not OpenCode Go; Go included models are subscription:go.
 - Pay-as-you-go: effective = list × (1 + fee / 100). Subscription: allocated rate = list × plan price / per-model monthly allowance; the plan outlay is shown separately and is not an incremental bill.
 - Allowance consumption is labeled exclusive use: the share of a shared monthly allowance this model would consume if it were the only paid model. Category picks are never summed into a portfolio.
 - Missing cache-read prices use the configured "fraction" policy (10.00% of input); missing cache-write prices use "input". Estimated prices are flagged with the direction of the estimate.
 - Context tiers are selected from the profile's context p95. Time-of-day multipliers default to the base price unless the profile carries a peak share; the peak factor is shown when one exists.
-- Relative ceilings use the frontier's published list-price blend by default. Ranking still prefers free and already-paid subscription offers by funding order.
+- Relative ceilings use the frontier's published list-price blend by default. Ranking still prefers free and already-paid subscription offers by funding order, except in Almost-frontier, which rank by their selection strategy first.
 
 Ranking:
 
-- Within a category, eligible candidates from every funding class are pooled and ranked together: funding order first (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category selection strategy, then model id, reasoning variant, and offer id. One ranked entry per (model, reasoning variant) at the shared offer price, using its representative offer by funding order and price; each reasoning variant is ranked as its own entry. Tie-breaks are deterministic.
-- Models failing exactly one criterion are listed as near misses (one criterion short), with the failing dimension; a (model, reasoning variant) entry already ranked is not repeated there.
+- Within a category, eligible candidates from every funding class are pooled and ranked together: funding order first (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category selection strategy, then model id, reasoning variant, and offer id. One ranked entry per (model, reasoning variant) at the shared offer price, using its representative offer by funding order and price; each reasoning variant is ranked as its own entry. Batch offers are never category representatives: the representative is the best non-batch offer, and a (model, reasoning variant) with only batch offers has no ranked or near-miss entry. Tie-breaks are deterministic. Categories that opt out of funding ranking (Almost-frontier) instead rank by the category selection strategy first — for best_score and best_score_under_ceiling, score descending, then effective blended price, then speed — then model id, reasoning variant, and offer id; funding class is not a ranking key there, their representative offer is the lowest effective price, and their near misses sort by score, then price, then speed.
+- Models failing exactly one criterion are listed as near misses (one criterion short), with the failing dimension; a (model, reasoning variant) entry already ranked is not repeated there. Near misses in opted-out categories sort by score, then effective price, then speed instead of funding order.
 - The same snapshots and configuration produce the same recommendations and ordering; only timestamps and output paths change.
 
 Data:

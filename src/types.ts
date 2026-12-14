@@ -443,6 +443,7 @@ export interface CategoryResult {
   name: string;
   intendedUse: string;
   fundingOrder: FundingType[];
+  rankByFunding: boolean;
   selection: string;
   thresholds: CategoryThresholds;
   ranked: CategoryEntry[];

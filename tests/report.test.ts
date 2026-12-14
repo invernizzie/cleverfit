@@ -268,6 +268,33 @@ describe("report output", () => {
     expect(markdown).toContain("Reasoning-effort variant: Max, Default Fallback");
   });
 
+  test("a category with rank_by_funding false is labelled eligibility-only and named in the methodology", async () => {
+    const result = await buildFixtureReport();
+    const markdown = readFileSync(result.reportPath, "utf8");
+    // Opted-out header: funding classes are an eligibility allow-list only
+    // and the selection strategy is primary.
+    expect(markdown).toContain(
+      "Funding classes: `free`, `subscription`, `payg` (eligibility only) · Selection: `best_score_under_ceiling` (primary)",
+    );
+    // An enabled category keeps the funding-order header unchanged.
+    expect(markdown).toContain(
+      "Funding order: `free` → `subscription` → `payg` · Selection: `best_score_under_ceiling` · Qualifying:",
+    );
+    const methodology = markdown.slice(markdown.indexOf("## Methodology"));
+    expect(methodology).toContain("Almost-frontier");
+    expect(methodology).toContain("not a ranking key");
+    expect(methodology).toContain("never");
+    const data = readRecommendations(result.recommendationsPath as string) as Recommendations;
+    expect(data.schemaVersion).toBe(1);
+    expect(
+      data.categories.find((category) => category.id === "almost-frontier")?.rankByFunding,
+    ).toBe(false);
+    expect(data.categories.find((category) => category.id === "workhorse")?.rankByFunding).toBe(
+      true,
+    );
+    expect(data.categories.find((category) => category.id === "free")?.rankByFunding).toBe(true);
+  });
+
   test("secrets never appear in reports or JSON", async () => {
     const config = testConfig();
     const result = await buildFixtureReport(config);
@@ -309,6 +336,7 @@ describe("diff engine", () => {
           name: "Workhorse",
           intendedUse: "test",
           fundingOrder: ["payg"],
+          rankByFunding: true,
           selection: "best_score",
           thresholds: {
             minScore: 30,

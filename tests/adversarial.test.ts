@@ -216,6 +216,7 @@ function recommendations(
         name: placement.category,
         intendedUse: "probe",
         fundingOrder: ["payg"],
+        rankByFunding: true,
         selection: "best_score",
         thresholds: {
           minScore: null,

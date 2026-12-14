@@ -273,6 +273,38 @@ describe("bubble data builder", () => {
     expect(data.points[0]?.radiusPx).toBe(20);
   });
 
+  test("a per-category rank_by_funding opt-out does not move bubbles", () => {
+    const cat = catalog({
+      models: [model("acme/multi", "Multi"), model("acme/other", "Other")],
+      offers: [
+        offer({
+          id: "opencode-go/multi/go",
+          modelId: "acme/multi",
+          provider: "opencode-go",
+          fundingSourceId: "go",
+          fundingClass: "subscription",
+          price: price(0.2),
+          allowance: { kind: "per_model_monthly_usd", amount: 10, plan: "go" },
+        }),
+        paygOffer("openrouter/multi/openrouter", "acme/multi", 0.01),
+        paygOffer("openrouter/other/openrouter", "acme/other", 1),
+      ],
+      scores: [headline("acme/multi", 42, 100), headline("acme/other", 30, 25)],
+    });
+    const enabled = testConfig((value) => {
+      for (const category of value.categories) category.rankByFunding = true;
+    });
+    const optedOut = testConfig((value) => {
+      for (const category of value.categories) category.rankByFunding = false;
+    });
+    const enabledData = build(cat, enabled);
+    const optedOutData = build(cat, optedOut);
+    // Positions and the selected paid offer stay on the global funding order;
+    // a category opt-out changes category ranking, never bubble placement.
+    expect(optedOutData.points).toEqual(enabledData.points);
+    expect(renderBubblePlotSvg(optedOutData)).toBe(renderBubblePlotSvg(enabledData));
+  });
+
   test("within one funding class the lowest effective price wins", () => {
     const cat = catalog({
       models: [model("acme/two")],

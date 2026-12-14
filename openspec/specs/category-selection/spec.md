@@ -30,12 +30,12 @@ The system SHALL define the frontier benchmark by default as the pinned model co
 
 ### Requirement: Relative price anchor
 
-Relative category ceilings SHALL be computed from the frontier model's blended published list price by default, regardless of which funding path the user would use. Configuration MAY select the subscription-effective price or another documented basis. A subscription-included offer SHALL still be favored in funding-class selection; the ceiling is a capability-cost reference, not a funding decision. The report SHALL name the basis used.
+Relative category ceilings SHALL be computed from the frontier model's blended published list price by default, regardless of which funding path the user would use. Configuration MAY select the subscription-effective price or another documented basis. A subscription-included offer SHALL still be favored in the funding-class selection of a category that ranks by funding; the ceiling is a capability-cost reference, not a funding decision. The report SHALL name the basis used.
 
 #### Scenario: Subscription frontier
 
 - **WHEN** the frontier model is available on a subscription with a large allowance
-- **THEN** its relative ceiling uses the published list-price basis, the report shows both the list price and the subscription-effective price, and a subscription-included offer remains favored over paying again through PAYG
+- **THEN** its relative ceiling uses the published list-price basis, the report shows both the list price and the subscription-effective price, and, in a category that ranks by funding, a subscription-included offer remains favored over paying again through PAYG
 
 ### Requirement: Configurable category list
 
@@ -77,7 +77,7 @@ The default configuration SHALL ship the free, workhorse, and almost-frontier ca
 
 ### Requirement: Funding-class selection
 
-Within a category, the system SHALL pool eligible candidates from every funding class allowed by the category into one ranked list, with one representative offer per model chosen by funding order, then effective blended price, then offer id. The pooled list SHALL be ordered by funding order (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category's selection strategy, then model id and offer id. There SHALL be no selected funding class in any output. A lower-priority class SHALL NOT displace an eligible higher-priority candidate because of a higher score or a lower allocated price. Models failing exactly one criterion SHALL be reported as near misses with the failing dimension, excluding models already ranked.
+Each category MAY set `rank_by_funding` (default `true`). Unless a category sets it to `false`, the system SHALL pool eligible candidates from every funding class allowed by the category into one ranked list, with one representative offer per model chosen by funding order, then effective blended price, then offer id. The pooled list SHALL be ordered by funding order (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category's selection strategy, then model id and offer id. When a category sets `rank_by_funding: false`, the category's `funding` list SHALL be an eligibility allow-list only — funding class SHALL NOT be a ranking key: the representative offer SHALL be the lowest effective price (then offer id), the pooled list SHALL be ordered by the selection strategy (for `best_score`/`best_score_under_ceiling`: score descending, then effective blended price, then speed descending; unscored candidates SHALL sort after scored ones), then model id, reasoning variant, and offer id, and near misses SHALL sort by score descending, then price, then speed. In every category, batch offers SHALL NOT be selected as representative offers for ranked or near-miss entries; a (model, reasoning variant) whose offers in the category are all batch SHALL have no ranked or near-miss entry. There SHALL be no selected funding class in any output. In a funding-ranked category, a lower-priority class SHALL NOT displace an eligible higher-priority candidate because of a higher score or a lower allocated price. Models failing exactly one criterion SHALL be reported as near misses with the failing dimension, excluding models already ranked.
 
 #### Scenario: Subscription over PAYG for the same model
 
@@ -94,9 +94,19 @@ Within a category, the system SHALL pool eligible candidates from every funding 
 - **WHEN** no free offer meets the category's eligibility
 - **THEN** subscription entries rank ahead of payg entries in the pooled list
 
+#### Scenario: Funding ranking opted out
+
+- **WHEN** a category sets `rank_by_funding: false`, a free model scores 40 at $0, and a payg model scores 90 at a higher price
+- **THEN** the payg model ranks first, a model's representative offer is its lowest effective price regardless of funding class, and near misses sort by score, then price, then speed
+
+#### Scenario: Batch offers are never representatives
+
+- **WHEN** a model's cheapest offer is a batch offer and a standard offer also exists, or when its only offers in a category are batch
+- **THEN** the standard offer is the representative in the first case, and the model has no ranked or near-miss entry in the second
+
 ### Requirement: Sorted category results
 
-Each category SHALL return a sorted list of qualifying models, up to a configurable limit, with the recommended pick first. Every entry SHALL show score, speed, effective price, funding source, allowance impact, and any constraints. Tie-breaking SHALL be deterministic and documented (funding order, effective price, selection strategy, then model and offer id).
+Each category SHALL return a sorted list of qualifying models, up to a configurable limit, with the recommended pick first. Every entry SHALL show score, speed, effective price, funding source, allowance impact, and any constraints. Tie-breaking SHALL be deterministic and documented (in a funding-ranked category: funding order, effective price, selection strategy, then model and offer id; in a category with `rank_by_funding: false`: selection strategy, then model, reasoning variant, and offer id).
 
 #### Scenario: More than one qualifying model
 
