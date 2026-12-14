@@ -20,6 +20,7 @@ export interface NetworkConfig {
 }
 
 export interface CatalogConfig {
+  frontierModel: string | null;
   frontierScope: "fundable" | "all";
   frontierPriceBasis: "list" | "effective";
   scoreName: string;

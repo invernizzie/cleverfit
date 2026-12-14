@@ -3,6 +3,8 @@
 **Status:** accepted
 **Date:** 2026-12-08
 
+> **Superseded in part (2026-12-14):** Within a category, funding classes are pooled into one ranked list ordered by funding order (free, then subscription, then pay-as-you-go) rather than the first eligible class supplying the pick; there is no selected class, and models failing exactly one criterion are near misses rather than other-class alternatives. The frontier benchmark is also pinned by default to Gemini 4 Neon (`catalog.frontier_model`) rather than always being the highest-scoring model. The rest of this decision stands.
+
 ## Context
 
 The product needs three capability categories: free, workhorse, and almost-frontier. A fixed list of model names would rot. Pure price ranking would pick weak models. Pure benchmark ranking would ignore cost.

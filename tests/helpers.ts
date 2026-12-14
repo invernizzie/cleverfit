@@ -39,6 +39,8 @@ export function testConfig(
   overrides: (config: CleverfitConfig) => void = () => {},
 ): CleverfitConfig {
   const config = defaultConfig();
+  // Fixture catalogs have no google/gemini-4-neon; tests opt into a pin explicitly.
+  config.catalog.frontierModel = null;
   config.coverage.maxItemsPerSection = 25;
   config.calibration.examples = {
     free: "best-free",

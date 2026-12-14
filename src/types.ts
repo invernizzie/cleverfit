@@ -358,6 +358,8 @@ export interface ScoreView {
 export interface Frontier {
   modelId: string;
   modelName: string;
+  /** Configured pinned frontier model id; absent when anchoring is automatic. */
+  pinnedModelId?: string | null;
   score: number;
   speed: number | null;
   scope: "fundable" | "all";
@@ -401,8 +403,9 @@ export interface CategoryEntry {
 }
 
 export interface CategoryAlternative {
-  fundingClass: FundingType;
   entry: CategoryEntry;
+  failingDimension: string;
+  detail: string;
 }
 
 export interface CategoryExclusion {
@@ -431,7 +434,6 @@ export interface CategoryResult {
   fundingOrder: FundingType[];
   selection: string;
   thresholds: CategoryThresholds;
-  selectedFundingClass: FundingType | null;
   ranked: CategoryEntry[];
   qualifyingCount: number;
   alternatives: CategoryAlternative[];

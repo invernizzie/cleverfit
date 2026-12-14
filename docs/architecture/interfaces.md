@@ -147,6 +147,7 @@ network:
   user_agent: "cleverfit/{version}"
 
 catalog:
+  frontier_model: google/gemini-4-neon  # pinned benchmark; null = automatic highest-scored
   frontier_scope: fundable          # or "all"
   frontier_price_basis: list        # or "effective"
   score_name: artificial_analysis_intelligence_index
@@ -261,8 +262,8 @@ categories:
     min_speed: 30
     min_rate_limit_rpm: null
     max_results: 10
-    score_delta: 18                 # floor = max(frontier - 18, frontier * 0.70)
-    score_fraction: 0.70
+    score_delta: 35                 # floor = max(frontier - 35, frontier * 0.43)
+    score_fraction: 0.43
     cost_ceiling:
       kind: fraction_of_frontier
       ratio: 0.12

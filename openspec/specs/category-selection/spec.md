@@ -16,12 +16,17 @@ The system SHALL use the Artificial Analysis headline Intelligence Index as the 
 
 ### Requirement: Frontier anchor
 
-The system SHALL define the frontier by default as the highest-scoring model with at least one fundable offer. Configuration MAY widen the scope to the full catalog. The report SHALL print the frontier model, its score, the scope used, and the price basis used for relative ceilings.
+The system SHALL define the frontier benchmark by default as the pinned model configured by `catalog.frontier_model` (built-in default `google/gemini-4-neon`). Configuration MAY pin another model id, or set `frontier_model` to `null` to define the frontier automatically as the highest-scoring model with at least one fundable offer. Configuration MAY widen the scope to the full catalog. A pinned model SHALL respect the configured scope; if it is absent, unscored, or outside the configured scope, the system SHALL determine no frontier and SHALL note the pinned model id. The report SHALL print the frontier model, whether the benchmark is pinned or automatic, its score, the scope used, and the price basis used for relative ceilings.
 
-#### Scenario: Default frontier scope
+#### Scenario: Automatic frontier scope
 
-- **WHEN** the highest-scoring model in the full catalog has no fundable offer
+- **WHEN** `frontier_model` is `null` and the highest-scoring model in the full catalog has no fundable offer and the scope is fundable
 - **THEN** the frontier is the highest-scoring model that does have a fundable offer, and the report names that scope
+
+#### Scenario: Pinned frontier unavailable
+
+- **WHEN** the pinned model is missing from the catalog, has no score, or is not fundable under the fundable scope
+- **THEN** no frontier is determined, frontier-derived thresholds are unavailable, and the report note names the pinned model id
 
 ### Requirement: Relative price anchor
 
@@ -72,26 +77,26 @@ The default configuration SHALL ship the free, workhorse, and almost-frontier ca
 
 ### Requirement: Funding-class selection
 
-Within a category, the system SHALL iterate the category's configured funding classes in priority order and SHALL select the first class that has an eligible candidate. Within that class, the category's selection strategy SHALL choose the ranked list. A lower-priority class SHALL NOT displace an eligible higher-priority candidate because of a higher score. The report SHALL show the ranked list from the selected class and the best candidate from each other class.
+Within a category, the system SHALL pool eligible candidates from every funding class allowed by the category into one ranked list, with one representative offer per model chosen by funding order, then effective blended price, then offer id. The pooled list SHALL be ordered by funding order (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category's selection strategy, then model id and offer id. There SHALL be no selected funding class in any output. A lower-priority class SHALL NOT displace an eligible higher-priority candidate because of a higher score or a lower allocated price. Models failing exactly one criterion SHALL be reported as near misses with the failing dimension, excluding models already ranked.
 
 #### Scenario: Subscription over PAYG for the same model
 
 - **WHEN** the same model is available through a configured subscription and through pay-as-you-go
-- **THEN** the subscription offer is selected before the PAYG offer, because the subscription is already paid and PAYG would add a charge
+- **THEN** the subscription offer is the model's representative ranked offer, because the subscription is already paid and PAYG would add a charge, even when its allocated effective price is higher
 
 #### Scenario: Free candidate at the floor
 
 - **WHEN** an eligible free model meets the workhorse floor and a subscription model scores fifteen points higher
-- **THEN** the free model is selected and the subscription model appears as an alternative
+- **THEN** the free model ranks first and the subscription model appears below it in the same pooled list
 
 #### Scenario: No free candidate
 
 - **WHEN** no free offer meets the category's eligibility
-- **THEN** the subscription class is considered next, then pay-as-you-go
+- **THEN** subscription entries rank ahead of payg entries in the pooled list
 
 ### Requirement: Sorted category results
 
-Each category SHALL return a sorted list of qualifying models, up to a configurable limit, with the recommended pick first. Every entry SHALL show score, speed, effective price, funding source, allowance impact, and any constraints. When a category has no score criterion, unscored models SHALL sort after scored models. Tie-breaking SHALL be deterministic and documented.
+Each category SHALL return a sorted list of qualifying models, up to a configurable limit, with the recommended pick first. Every entry SHALL show score, speed, effective price, funding source, allowance impact, and any constraints. Tie-breaking SHALL be deterministic and documented (funding order, effective price, selection strategy, then model and offer id).
 
 #### Scenario: More than one qualifying model
 

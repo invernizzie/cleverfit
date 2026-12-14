@@ -47,6 +47,7 @@ const STATUS: SourceStatus = {
 function manualConfig(overrides: Record<string, unknown> = {}) {
   return parseConfig(
     {
+      catalog: { frontier_model: null },
       sources: [{ id: "manual", kind: "manual", enabled: true }],
       funding: {
         order: ["payg"],
@@ -227,7 +228,6 @@ function recommendations(
           resolvedCeilingUsd: null,
           maxResults: 10,
         },
-        selectedFundingClass: "payg",
         ranked: [],
         qualifyingCount: 0,
         alternatives: [],

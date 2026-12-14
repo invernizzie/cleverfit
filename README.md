@@ -112,25 +112,25 @@ The Artificial Analysis free API paginates 200 models per page. cleverfit fetche
 
 ## Pricing and categories
 
-Funding priority applies after capability and eligibility: free, subscription, pay-as-you-go. Within a category, the first funding class with an eligible candidate supplies the ranked list; other classes supply alternatives.
+Funding priority applies after capability and eligibility: free, subscription, pay-as-you-go. Within a category, eligible candidates from every funding class are pooled into one ranked list (one entry per model), ordered by funding order, then effective price, then the category's selection strategy. Models failing exactly one criterion appear separately as near misses.
 
 - Pay-as-you-go: effective = list × (1 + fee / 100).
-- Subscription: allocated rate = list × plan price / per-model monthly allowance. The plan outlay is shown separately. Allowance consumption is exclusive use, and alternative recommendations are never summed into a portfolio.
+- Subscription: allocated rate = list × plan price / per-model monthly allowance. The plan outlay is shown separately. Allowance consumption is exclusive use, and category picks are never summed into a portfolio.
 - Blended price = configured input, output, cache-read, and cache-write shares applied to the offer's prices.
 - Missing cache-read price defaults to 10% of input. Missing cache-write price defaults to input. Both are flagged as estimates.
 - Context tiers use the workload's context p95. Time-of-day multipliers use the base price unless the profile carries a peak share.
 
 Default categories ship in the configuration. The engine evaluates exactly that list and contains no category names or numeric thresholds.
 
-The defaults were calibrated against the documented examples in a live run on 2026-12-09 UTC:
+In a live run on 2026-12-09 UTC (before the pinned-baseline change), the defaults produced:
 
 | Category | Default criteria | Live result |
 |---|---|---|
 | Free | No score criterion; unscored free models sort after scored ones | Muse Ember 1.1, current OpenCode Console free variant |
 | Workhorse | Score floor = median scored fundable paid offer; speed ≥ 40; effective blend ≤ $0.50/1M | Muse Ember 1.1 first; DeepSeek V4.1 Flash 1017 placed |
-| Almost-frontier | Score floor = max(frontier − 18, frontier × 0.70); speed ≥ 30; effective blend ≤ 12% of the frontier's published list blend | Kimi K3.1 Pro placed first |
+| Almost-frontier | Score floor = max(frontier − 25, frontier × 0.59); speed ≥ 30; effective blend ≤ 12% of the frontier's published list blend | Kimi K3.1 Pro placed first |
 
-Every category table names the offer provider and the source-native offer id alongside the canonical model, so a free Console variant is not mistaken for a paid Go model. The live frontier was 65.00. Its unvariant, standard interactive, fundable offer had a published list blend of $1.8740 per 1M tokens, so the almost-frontier floor resolved to 47.00 and the ceiling to $0.2249. The engine prefers an unvariant fundable offer; if none exists it falls back to a disclosed non-batch/non-free variant. It never anchors a fundable frontier on a reference-only offer, and the report names the anchor offer and variant.
+Every category table names the offer provider and the source-native offer id alongside the canonical model, so a free Console variant is not mistaken for a paid Go model. The frontier benchmark is now pinned by default to Gemini 4 Neon (`catalog.frontier_model: google/gemini-4-neon`); set it to `null` to restore automatic highest-scored anchoring. In the 2026-12-14 catalog, Neon scores 62.00 and its unvariant, standard interactive, fundable offer has a published list blend of $0.7313 per 1M tokens, so the almost-frontier floor resolves to 37.00 and the ceiling to $0.0878 per 1M. The almost-frontier parameters (score delta 25, fraction 0.59, speed floor 30, ratio 0.12) come from a grid search over that catalog under the pooled funding ranking, minimising summed relative relaxations from the previous defaults (floor 44, speed 30, ratio 0.12) subject to at least 3 ranked qualifiers at ratio ≤ 0.25 and floor ≥ 35; an offline scratch render of that catalog then ranks 3 models in almost-frontier (Muse Ember 1.1 free at $0, Muse Spark 1.3 subscription at $0.0028/1M, Step-5 subscription at $0.0418/1M). The engine prefers an unvariant fundable offer; if none exists it falls back to a disclosed non-batch/non-free variant. It never anchors a fundable frontier on a reference-only offer, and the report names the anchor offer and variant.
 
 ## Testing
 

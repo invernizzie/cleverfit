@@ -15,6 +15,7 @@ export function defaultConfig(): CleverfitConfig {
       userAgent: `cleverfit/${VERSION}`,
     },
     catalog: {
+      frontierModel: "google/gemini-4-neon",
       frontierScope: "fundable",
       frontierPriceBasis: "list",
       scoreName: "artificial_analysis_intelligence_index",
@@ -203,8 +204,8 @@ export function defaultConfig(): CleverfitConfig {
         requireZdr: false,
         deniedRegions: [],
         minRateLimitRpm: null,
-        scoreDelta: 18,
-        scoreFraction: 0.7,
+        scoreDelta: 25,
+        scoreFraction: 0.59,
         costCeiling: {
           kind: "fraction_of_frontier",
           usdPer1mBlended: null,

@@ -23,7 +23,7 @@ Generated 2026-01-02T00:00:00Z · cleverfit 0.1.0 · catalog schema 1 · profile
 - Generic example volume, not a claim about any person&#39;s usage.
 - Run \`cleverfit usage import --opencode\` to derive a local profile.
 
-- Score name: `artificial_analysis_intelligence_index`; frontier scope: `fundable`; frontier price basis: `list`.
+- Score name: `artificial_analysis_intelligence_index`; frontier scope: `fundable`; frontier price basis: `list`; frontier model: automatic (highest-scored in scope).
 - Funding coverage: free covers \[opencode, openrouter\]; go = opencode-go (subscription, plan go, $10.00/month); openrouter = openrouter (payg, 5.50% fee). Free covers OpenCode Console (opencode) and OpenRouter, not OpenCode Go; Go included models are subscription:go.
 - Output is deterministic for the same catalog and configuration apart from timestamps and paths.
 
@@ -37,7 +37,7 @@ Bubble plot: one bubble per model (2 plotted of 7 catalog models), positioned by
 
 ## Free — Best no-cost option for low-stakes work
 
-Funding order: `free` · Selection: `best_score` · Qualifying: 1 · Selected class: **free**
+Funding order: `free` · Selection: `best_score` · Qualifying: 1
 
 Thresholds: score floor none (none); speed floor 0; context minimum none; rate limit none; price ceiling none; max results 10.
 
@@ -56,7 +56,7 @@ Evidence:
 
 ## Workhorse — Everyday work; good capability, speed, and low cost
 
-Funding order: `free` → `subscription` → `payg` · Selection: `best_score_under_ceiling` · Qualifying: 1 · Selected class: **subscription**
+Funding order: `free` → `subscription` → `payg` · Selection: `best_score_under_ceiling` · Qualifying: 1
 
 Thresholds: score floor 40.00 (median_fundable_paid); speed floor 40; context minimum none; rate limit none; price ceiling $0.5000/1M; max results 10.
 
@@ -75,10 +75,13 @@ Evidence:
 - Estimated cacheWrite price: cache writes costed at the input price; actual may be higher.
 - Offer opencode-go go-model (catalog opencode-go/go-model/go), source adapter opencode-go, fetched 2026-01-02.
 
-Alternatives from other funding classes:
-- **payg**: Go Model — score 45.00, $0.0584/1M effective blended.
+Near misses (one criterion short):
+- **free**: Free Model — score 20.00, $0.0000/1M effective blended; failed score: score 20.00 is below the category floor 40.00.
+- **subscription**: Go Free — score unscored, $0.0000/1M effective blended, 0.0% exclusive-use allowance; failed score: no artificial\_analysis\_intelligence\_index score; category floor is 40.00.
+- **subscription**: Tier Model — score unscored, $0.0115/1M effective blended, 11.5% exclusive-use allowance; failed score: no artificial\_analysis\_intelligence\_index score; category floor is 40.00.
+- **payg**: Acme: OpenRouter Only — score 35.00, $0.0877/1M effective blended; failed score: score 35.00 is below the category floor 40.00.
 
-> Subscription accounting: plan outlay $10.00/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and alternatives are not summed into a portfolio.
+> Subscription accounting: plan outlay $10.00/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and is not summed into a portfolio.
 
 - Score floor derived as the median of 40.00 from scored fundable paid offers.
 
@@ -86,9 +89,9 @@ Alternatives from other funding classes:
 
 ## Almost-frontier — Near-frontier capability at a fraction of the frontier cost
 
-Funding order: `free` → `subscription` → `payg` · Selection: `best_score_under_ceiling` · Qualifying: 1 · Selected class: **subscription**
+Funding order: `free` → `subscription` → `payg` · Selection: `best_score_under_ceiling` · Qualifying: 1
 
-Thresholds: score floor 31.50 (frontier_delta); speed floor 30; context minimum none; rate limit none; price ceiling $0.0037/1M; max results 10.
+Thresholds: score floor 26.55 (frontier_delta); speed floor 30; context minimum none; rate limit none; price ceiling $0.0037/1M; max results 10.
 
 | # | Model | Provider | Offer | Score | Speed | Effective $/1M | Funding | Allowance | Constraints |
 |---:|---|---|---|---:|---:|---:|---|---:|---|
@@ -105,9 +108,14 @@ Evidence:
 - Estimated cacheWrite price: cache writes costed at the input price; actual may be higher.
 - Offer opencode-go go-model (catalog opencode-go/go-model/go), source adapter opencode-go, fetched 2026-01-02.
 
-> Subscription accounting: plan outlay $10.00/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and alternatives are not summed into a portfolio.
+Near misses (one criterion short):
+- **free**: Free Model — score 20.00, $0.0000/1M effective blended; failed score: score 20.00 is below the category floor 26.55.
+- **subscription**: Go Free — score unscored, $0.0000/1M effective blended, 0.0% exclusive-use allowance; failed score: no artificial\_analysis\_intelligence\_index score; category floor is 26.55.
+- **payg**: Acme: OpenRouter Only — score 35.00, $0.0877/1M effective blended; failed price: effective blended $0.0877/1M is above the ceiling $0.0037/1M.
 
-- Score floor = max(frontier 45.00 − 18, frontier × 0.7) = 31.50.
+> Subscription accounting: plan outlay $10.00/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and is not summed into a portfolio.
+
+- Score floor = max(frontier 45.00 − 25, frontier × 0.59) = 26.55.
 - Relative ceiling = frontier $0.0311/1M from opencode-go/go-model/go × 0.12 = $0.0037/1M.
 
 6 offer(s) were excluded from this category; see coverage for the recorded reasons (showing up to 25).
@@ -118,6 +126,7 @@ Evidence:
 |---|---:|---:|---|---:|---:|---|---|---|---|---|
 | Go Model<br><code>acme/go-model</code> | 45.00 | 80.0 | fundable | $0.0311 | $0.0031 | list | opencode-go/go-model/go | standard | go | 2026-01-02T00:00:00Z |
 
+- Frontier benchmark automatic: highest-scored model in scope.
 - Scope: fundable models only.
 - Price basis: published list price.
 - Price anchor offer: opencode-go/go-model/go (standard interactive offer).
@@ -126,7 +135,7 @@ Evidence:
 |---|---:|---|---:|---:|---:|---:|
 | Free | none | none | 0 | none | none | 10 |
 | Workhorse | 40.00 | median_fundable_paid | 40 | none | $0.5000 | 10 |
-| Almost-frontier | 31.50 | frontier_delta | 30 | none | $0.0037 | 10 |
+| Almost-frontier | 26.55 | frontier_delta | 30 | none | $0.0037 | 10 |
 
 Calibration:
 
@@ -194,16 +203,16 @@ No diff: diff disabled with --no-diff.
 
 | Model | Offer | Funding class | Reason |
 |---|---|---|---|
-| Free Model<br><code>acme/free-model</code> | opencode/opencode/free-model/free | free | score 20.00 is below the category floor 31.50 |
+| Free Model<br><code>acme/free-model</code> | opencode/opencode/free-model/free | free | score 20.00 is below the category floor 26.55 |
 | Free Model<br><code>acme/free-model</code> | opencode/opencode/free-model/free | free | score 20.00 is below the category floor 40.00 |
-| Free Model<br><code>acme/free-model</code> | openrouter/acme/free-model:free/free | free | score 20.00 is below the category floor 31.50 |
+| Free Model<br><code>acme/free-model</code> | openrouter/acme/free-model:free/free | free | score 20.00 is below the category floor 26.55 |
 | Free Model<br><code>acme/free-model</code> | openrouter/acme/free-model:free/free | free | score 20.00 is below the category floor 40.00 |
-| Go Free<br><code>acme/go-free</code> | opencode-go/go-free/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 31.50 |
+| Go Free<br><code>acme/go-free</code> | opencode-go/go-free/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 26.55 |
 | Go Free<br><code>acme/go-free</code> | opencode-go/go-free/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 40.00 |
 | Go Model<br><code>acme/go-model</code> | openrouter/acme/go-model/openrouter | payg | effective blended $0.0584/1M is above the ceiling $0.0037/1M |
 | Acme: OpenRouter Only<br><code>acme/or-only</code> | openrouter/acme/or-only/openrouter | payg | effective blended $0.0877/1M is above the ceiling $0.0037/1M |
 | Acme: OpenRouter Only<br><code>acme/or-only</code> | openrouter/acme/or-only/openrouter | payg | score 35.00 is below the category floor 40.00 |
-| Tier Model<br><code>acme/tier-model</code> | opencode-go/tier-model/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 31.50 |
+| Tier Model<br><code>acme/tier-model</code> | opencode-go/tier-model/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 26.55 |
 | Tier Model<br><code>acme/tier-model</code> | opencode-go/tier-model/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 40.00 |
 
 ### Reference-only offers
@@ -225,15 +234,15 @@ Pricing:
 - Funding order: free → subscription → payg. Priority applies only after a candidate meets the category's capability and eligibility criteria.
 - Funding coverage: free covers \[opencode, openrouter\]; go = opencode-go (subscription, plan go, $10.00/month); openrouter = openrouter (payg, 5.50% fee). Free covers OpenCode Console (opencode) and OpenRouter, not OpenCode Go; Go included models are subscription:go.
 - Pay-as-you-go: effective = list × (1 + fee / 100). Subscription: allocated rate = list × plan price / per-model monthly allowance; the plan outlay is shown separately and is not an incremental bill.
-- Allowance consumption is labeled exclusive use: the share of a shared monthly allowance this model would consume if it were the only paid model. Alternative category picks are never summed into a portfolio.
+- Allowance consumption is labeled exclusive use: the share of a shared monthly allowance this model would consume if it were the only paid model. Category picks are never summed into a portfolio.
 - Missing cache-read prices use the configured "fraction" policy (10.00% of input); missing cache-write prices use "input". Estimated prices are flagged with the direction of the estimate.
 - Context tiers are selected from the profile's context p95. Time-of-day multipliers default to the base price unless the profile carries a peak share; the peak factor is shown when one exists.
-- Relative ceilings use the frontier's published list-price blend by default. A subscription-included offer is still favored in funding-class selection.
+- Relative ceilings use the frontier's published list-price blend by default. Ranking still prefers free and already-paid subscription offers by funding order.
 
 Ranking:
 
-- Within a category, funding classes are tried in the configured order; the first eligible class supplies the ranked list and other classes supply alternatives.
-- Tie-breaks are deterministic: unscored models after scored models, score descending, effective blended price ascending, speed descending, model id ascending.
+- Within a category, eligible candidates from every funding class are pooled and ranked together: funding order first (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category selection strategy, then model id and offer id. One ranked entry per model, using its representative offer by funding order and price.
+- Models failing exactly one criterion are listed as near misses (one criterion short), with the failing dimension; models already ranked are not repeated there.
 - The same snapshots and configuration produce the same recommendations and ordering; only timestamps and output paths change.
 
 Data:
