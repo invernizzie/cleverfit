@@ -15,6 +15,7 @@ export function defaultConfig(): CleverfitConfig {
       userAgent: `cleverfit/${VERSION}`,
     },
     catalog: {
+      frontierModel: "google/gemini-4-neon",
       frontierScope: "fundable",
       frontierPriceBasis: "list",
       scoreName: "artificial_analysis_intelligence_index",

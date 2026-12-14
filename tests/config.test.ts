@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { defaultConfig } from "../src/config/defaults";
 import { loadConfig } from "../src/config/load";
 import { parseConfig } from "../src/config/parse";
 import { CONFIG_TEMPLATE } from "../src/config/template";
@@ -31,7 +32,35 @@ describe("configuration contract", () => {
     expect(config.pricing.cacheReadFraction).toBe(0.1);
     expect(config.pricing.cacheWriteUnknown).toBe("input");
     expect(config.catalog.scoreName).toBe("artificial_analysis_intelligence_index");
+    expect(config.catalog.frontierModel).toBe("google/gemini-4-neon");
     expect(config.coverage.maxItemsPerSection).toBe(100);
+  });
+
+  test("the built-in default pins google/gemini-4-neon and a partial catalog section keeps it", () => {
+    expect(defaultConfig().catalog.frontierModel).toBe("google/gemini-4-neon");
+    expect(parseConfig({}, "<test>").catalog.frontierModel).toBe("google/gemini-4-neon");
+    expect(
+      parseConfig({ catalog: { frontier_scope: "all" } }, "<test>").catalog.frontierModel,
+    ).toBe("google/gemini-4-neon");
+    // Template defaults stay in parity with the built-in defaults.
+    const fromTemplate = parseConfig(parseYaml(CONFIG_TEMPLATE), EXAMPLE);
+    expect(fromTemplate.catalog).toEqual(defaultConfig().catalog);
+  });
+
+  test("frontier_model accepts another model id and null for automatic anchoring", () => {
+    expect(
+      parseConfig({ catalog: { frontier_model: "acme/pinned-model" } }, "<test>").catalog
+        .frontierModel,
+    ).toBe("acme/pinned-model");
+    expect(parseConfig({ catalog: { frontier_model: null } }, "<test>").catalog.frontierModel).toBe(
+      null,
+    );
+    expect(() => parseConfig({ catalog: { frontier_model: "" } }, "<test>")).toThrow(
+      /frontier_model/,
+    );
+    expect(() => parseConfig({ catalog: { frontier_model: "  " } }, "<test>")).toThrow(
+      /frontier_model/,
+    );
   });
 
   test("renders as YAML (a generated config is not quoted JSON)", () => {

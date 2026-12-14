@@ -97,7 +97,7 @@ The same model can have several offers, each with its own price and funding sour
 - **Deprecated rows:** models.dev rows with `status: "deprecated"` are skipped because the provider no longer serves them. They do not create models, offers, or free picks.
 - **Authoritative adapter:** for a provider with a dedicated adapter, that adapter is the only source of fundable offers. General catalogs such as models.dev supply model metadata and identifiers for the same provider, not duplicate offers. A manual offer with an explicit `funding_source` is exempt so users can add models or prices the dedicated API does not list.
 
-The default frontier scope is the set of fundable models. A config option may widen it to the full catalog, in which case the report says so. This keeps a 10,000-model catalog from turning the category population into noise.
+The default frontier scope is the set of fundable models. A config option may widen it to the full catalog, in which case the report says so. This keeps a 10,000-model catalog from turning the category population into noise. By default the benchmark is pinned to `google/gemini-4-neon` (`catalog.frontier_model`); `null` restores automatic highest-scored anchoring inside the configured scope.
 
 ## Price schedule
 

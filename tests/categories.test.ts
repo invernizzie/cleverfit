@@ -587,6 +587,160 @@ describe("category ordering and tie-breaks", () => {
   });
 });
 
+describe("pinned frontier model", () => {
+  const NEON = "google/gemini-4-neon";
+  const price = (input: number) => ({
+    currency: "USD" as const,
+    unit: "per_1m_tokens" as const,
+    input,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+  });
+
+  // Hand-derived blends under the default agentic-coding shares (10% input,
+  // all other priced classes $0): list blend = input * 0.10.
+  function pinnedFixture(): Catalog {
+    return catalog(
+      [model(NEON, "Gemini 4 Neon"), model("acme/top", "Top"), model("acme/near", "Near")],
+      [
+        offer("payg/neon", NEON, { price: price(10) }),
+        offer("payg/top", "acme/top", { price: price(20) }),
+        offer("payg/near", "acme/near", { price: price(1) }),
+      ],
+      [score(NEON, 62, 113), score("acme/top", 65, 108), score("acme/near", 50, 60)],
+    );
+  }
+
+  test("pinned anchor derives the floor and ceiling from the pinned model, not the top scorer", () => {
+    const config = testConfig((value) => {
+      value.catalog.frontierModel = NEON;
+    });
+    const result = evaluateCategories(config, pinnedFixture(), profileFor(config));
+    expect(result.frontier?.modelId).toBe(NEON);
+    expect(result.frontier?.score).toBe(62);
+    expect(result.frontier?.pinnedModelId).toBe(NEON);
+    expect(result.frontier?.listBlended).toBeCloseTo(1, 6);
+    expect(result.frontier?.notes.join("\n")).toContain(`pinned to ${NEON}`);
+    expect(result.frontier?.notes.join("\n")).not.toContain("highest-scored");
+    const almost = result.categories.find((category) => category.id === "almost-frontier");
+    // max(62 - 18, 62 * 0.70) = 44; 1.00 * 0.12 = 0.12.
+    expect(almost?.thresholds.minScore).toBeCloseTo(44, 8);
+    expect(almost?.thresholds.resolvedCeilingUsd).toBeCloseTo(0.12, 6);
+    expect(almost?.ranked.map((entry) => entry.modelId)).toEqual(["acme/near"]);
+    expect(almost?.qualifyingCount).toBe(1);
+  });
+
+  test("null restores automatic highest-scored anchoring", () => {
+    const config = testConfig((value) => {
+      value.catalog.frontierModel = null;
+    });
+    const result = evaluateCategories(config, pinnedFixture(), profileFor(config));
+    expect(result.frontier?.modelId).toBe("acme/top");
+    expect(result.frontier?.score).toBe(65);
+    expect(result.frontier?.pinnedModelId).toBeUndefined();
+    expect(result.frontier?.notes.join("\n")).toContain("automatic");
+    expect(result.frontier?.notes.join("\n")).toContain("highest-scored");
+    const almost = result.categories.find((category) => category.id === "almost-frontier");
+    // max(65 - 18, 65 * 0.70) = 47; 2.00 * 0.12 = 0.24.
+    expect(almost?.thresholds.minScore).toBeCloseTo(47, 8);
+    expect(almost?.thresholds.resolvedCeilingUsd).toBeCloseTo(0.24, 6);
+  });
+
+  test("pinned anchor uses the same standard-offer selection as automatic anchoring", () => {
+    const config = testConfig((value) => {
+      value.catalog.frontierModel = NEON;
+    });
+    const fixture = catalog(
+      [model(NEON, "Gemini 4 Neon")],
+      [
+        offer("payg/neon", NEON, { price: price(10), variant: null }),
+        offer("payg/neon:batch", NEON, { price: price(1), variant: "batch" }),
+        offer("reference/neon", NEON, {
+          price: price(1),
+          fundable: false,
+          fundingClass: null,
+          fundingSourceId: null,
+          variant: null,
+        }),
+      ],
+      [score(NEON, 62, 113)],
+    );
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    expect(result.frontier?.offerId).toBe("payg/neon");
+    expect(result.frontier?.listBlended).toBeCloseTo(1, 6);
+    expect(result.frontier?.variant).toBeNull();
+  });
+
+  test("pinned model missing from the catalog yields the noted no-frontier path", () => {
+    const config = testConfig((value) => {
+      value.catalog.frontierModel = NEON;
+    });
+    const fixture = catalog(
+      [model("acme/top", "Top")],
+      [offer("payg/top", "acme/top", { price: price(20) })],
+      [score("acme/top", 65)],
+    );
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    expect(result.frontier).toBeNull();
+    expect(result.frontierNote).toContain(NEON);
+    expect(result.frontierNote).toContain("not present in the catalog");
+    const almost = result.categories.find((category) => category.id === "almost-frontier");
+    expect(almost?.thresholds.minScore).toBeNull();
+    expect(almost?.thresholds.resolvedCeilingUsd).toBeNull();
+  });
+
+  test("pinned model with no score yields the noted no-frontier path", () => {
+    const config = testConfig((value) => {
+      value.catalog.frontierModel = NEON;
+    });
+    const fixture = catalog(
+      [model(NEON, "Gemini 4 Neon"), model("acme/top", "Top")],
+      [
+        offer("payg/neon", NEON, { price: price(10) }),
+        offer("payg/top", "acme/top", { price: price(20) }),
+      ],
+      [score("acme/top", 65)],
+    );
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    expect(result.frontier).toBeNull();
+    expect(result.frontierNote).toContain(NEON);
+    expect(result.frontierNote).toContain("no artificial_analysis_intelligence_index score");
+  });
+
+  test("pinned model outside the fundable scope yields no frontier; widening the scope admits it", () => {
+    const fixture = catalog(
+      [model(NEON, "Gemini 4 Neon"), model("acme/top", "Top")],
+      [
+        offer("reference/neon", NEON, {
+          price: price(10),
+          fundable: false,
+          fundingClass: null,
+          fundingSourceId: null,
+        }),
+        offer("payg/top", "acme/top", { price: price(20) }),
+      ],
+      [score(NEON, 62, 113), score("acme/top", 65, 108)],
+    );
+    const fundable = testConfig((value) => {
+      value.catalog.frontierModel = NEON;
+      value.catalog.frontierScope = "fundable";
+    });
+    const scopedOut = evaluateCategories(fundable, fixture, profileFor(fundable));
+    expect(scopedOut.frontier).toBeNull();
+    expect(scopedOut.frontierNote).toContain(NEON);
+    expect(scopedOut.frontierNote).toContain("not fundable");
+
+    const all = testConfig((value) => {
+      value.catalog.frontierModel = NEON;
+      value.catalog.frontierScope = "all";
+    });
+    const widened = evaluateCategories(all, fixture, profileFor(all));
+    expect(widened.frontier?.modelId).toBe(NEON);
+    expect(widened.frontier?.pinnedModelId).toBe(NEON);
+  });
+});
+
 describe("unknown speed under a positive speed floor", () => {
   function speedFloorConfig(
     selection: "best_score" | "lowest_price" | "fastest",

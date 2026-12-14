@@ -122,7 +122,7 @@ Funding priority applies after capability and eligibility: free, subscription, p
 
 Default categories ship in the configuration. The engine evaluates exactly that list and contains no category names or numeric thresholds.
 
-The defaults were calibrated against the documented examples in a live run on 2026-12-09 UTC:
+In a live run on 2026-12-09 UTC (before the pinned-baseline change), the defaults produced:
 
 | Category | Default criteria | Live result |
 |---|---|---|
@@ -130,7 +130,7 @@ The defaults were calibrated against the documented examples in a live run on 20
 | Workhorse | Score floor = median scored fundable paid offer; speed ≥ 40; effective blend ≤ $0.50/1M | Muse Ember 1.1 first; DeepSeek V4.1 Flash 1017 placed |
 | Almost-frontier | Score floor = max(frontier − 18, frontier × 0.70); speed ≥ 30; effective blend ≤ 12% of the frontier's published list blend | Kimi K3.1 Pro placed first |
 
-Every category table names the offer provider and the source-native offer id alongside the canonical model, so a free Console variant is not mistaken for a paid Go model. The live frontier was 65.00. Its unvariant, standard interactive, fundable offer had a published list blend of $1.8740 per 1M tokens, so the almost-frontier floor resolved to 47.00 and the ceiling to $0.2249. The engine prefers an unvariant fundable offer; if none exists it falls back to a disclosed non-batch/non-free variant. It never anchors a fundable frontier on a reference-only offer, and the report names the anchor offer and variant.
+Every category table names the offer provider and the source-native offer id alongside the canonical model, so a free Console variant is not mistaken for a paid Go model. The frontier benchmark is now pinned by default to Gemini 4 Neon (`catalog.frontier_model: google/gemini-4-neon`); set it to `null` to restore automatic highest-scored anchoring. In the 2026-12-14 catalog, Neon scores 62.00 and its unvariant, standard interactive, fundable offer has a published list blend of $0.7313 per 1M tokens, so the almost-frontier floor resolves to 44.00 and the ceiling to $0.0878 per 1M (category constants unchanged: score delta 18, fraction 0.70, ratio 0.12); an offline scratch render of that catalog qualifies 0 models in almost-frontier. The engine prefers an unvariant fundable offer; if none exists it falls back to a disclosed non-batch/non-free variant. It never anchors a fundable frontier on a reference-only offer, and the report names the anchor offer and variant.
 
 ## Testing
 

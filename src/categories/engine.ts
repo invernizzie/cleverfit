@@ -24,6 +24,8 @@ import { compareStrings, formatUsd, median, round } from "../util/text";
 export interface CategoryEvaluation {
   categories: CategoryResult[];
   frontier: Frontier | null;
+  /** Why no frontier was determined (for example a pinned model that cannot anchor), when applicable. */
+  frontierNote?: string | null;
   calibration: CalibrationResult;
   workhorseFloor: number | null;
   scoreName: string;
@@ -122,8 +124,9 @@ function computeFrontier(
   catalog: Catalog,
   ctx: PricingContext,
   views: Map<string, ScoreView>,
-): Frontier | null {
+): { frontier: Frontier | null; note: string | null } {
   const scope = config.catalog.frontierScope;
+  const pinnedId = config.catalog.frontierModel ?? null;
   const fundableModelIds = new Set(
     catalog.offers.filter((offer) => offer.fundable).map((offer) => offer.modelId),
   );
@@ -189,9 +192,45 @@ function computeFrontier(
     return compareStrings(a.model.id, b.model.id);
   });
 
-  const top = rows[0];
-  if (!top) return null;
+  let top: Row | undefined;
+  if (pinnedId !== null) {
+    const pinnedModel = catalog.models.find(
+      (model) => model.id.toLowerCase() === pinnedId.toLowerCase(),
+    );
+    if (!pinnedModel) {
+      return {
+        frontier: null,
+        note: `Pinned frontier model ${pinnedId} is not present in the catalog; no frontier was determined.`,
+      };
+    }
+    if (scope === "fundable" && !fundableModelIds.has(pinnedModel.id)) {
+      return {
+        frontier: null,
+        note: `Pinned frontier model ${pinnedId} is not fundable and is outside the fundable frontier scope; no frontier was determined.`,
+      };
+    }
+    const pinnedView = views.get(pinnedModel.id);
+    if (!pinnedView || pinnedView.score === null) {
+      return {
+        frontier: null,
+        note: `Pinned frontier model ${pinnedId} has no ${config.catalog.scoreName} score; no frontier was determined.`,
+      };
+    }
+    top = rows.find((row) => row.model.id === pinnedModel.id);
+    if (!top) {
+      return {
+        frontier: null,
+        note: `Pinned frontier model ${pinnedId} could not be determined in the ${scope} scope; no frontier was determined.`,
+      };
+    }
+  } else {
+    top = rows[0];
+  }
+  if (!top) return { frontier: null, note: null };
   const notes: string[] = [
+    pinnedId !== null
+      ? `Frontier benchmark pinned to ${pinnedId}.`
+      : "Frontier benchmark automatic: highest-scored model in scope.",
     `Scope: ${scope === "fundable" ? "fundable models only" : "full catalog"}.`,
     `Price basis: ${config.catalog.frontierPriceBasis === "list" ? "published list price" : "subscription-effective price"}.`,
   ];
@@ -255,19 +294,23 @@ function computeFrontier(
     }
   }
   return {
-    modelId: top.model.id,
-    modelName: top.model.name,
-    score: top.view.score ?? 0,
-    speed: top.view.speed,
-    scope,
-    priceBasis: config.catalog.frontierPriceBasis,
-    listBlended: listBlended === null ? null : round(listBlended, 8),
-    effectiveBlended: effectiveBlended === null ? null : round(effectiveBlended, 8),
-    offerId: chosenOffer?.id ?? null,
-    fundingSourceId: chosenOffer?.fundingSourceId ?? null,
-    variant: chosenOffer ? offerVariant(chosenOffer) : null,
-    fetchedAt: chosenOffer?.sourceFetchedAt ?? null,
-    notes,
+    frontier: {
+      modelId: top.model.id,
+      modelName: top.model.name,
+      ...(pinnedId !== null ? { pinnedModelId: pinnedId } : {}),
+      score: top.view.score ?? 0,
+      speed: top.view.speed,
+      scope,
+      priceBasis: config.catalog.frontierPriceBasis,
+      listBlended: listBlended === null ? null : round(listBlended, 8),
+      effectiveBlended: effectiveBlended === null ? null : round(effectiveBlended, 8),
+      offerId: chosenOffer?.id ?? null,
+      fundingSourceId: chosenOffer?.fundingSourceId ?? null,
+      variant: chosenOffer ? offerVariant(chosenOffer) : null,
+      fetchedAt: chosenOffer?.sourceFetchedAt ?? null,
+      notes,
+    },
+    note: null,
   };
 }
 
@@ -626,15 +669,21 @@ export function evaluateCategories(
     const model = modelById.get(offer.modelId);
     priceCache.set(offer.id, effectivePrice(offer, pricingCtx, model?.name ?? ""));
   }
-  const frontier = computeFrontier(config, catalog, pricingCtx, views);
+  const { frontier, note: frontierNote } = computeFrontier(config, catalog, pricingCtx, views);
   const paidFloor = paidScoredFloor(catalog, views);
   const results: CategoryResult[] = [];
   const allRanked = new Map<string, CategoryEntry[]>();
   const notes: string[] = [];
   if (frontier) {
+    const benchmark =
+      frontier.pinnedModelId !== null && frontier.pinnedModelId !== undefined
+        ? `pinned to ${frontier.pinnedModelId}`
+        : "automatic (highest-scored in scope)";
     notes.push(
-      `Frontier: ${frontier.modelName} (${frontier.score.toFixed(2)}) on the ${frontier.scope} scope, ${frontier.priceBasis} price basis.`,
+      `Frontier: ${frontier.modelName} (${frontier.score.toFixed(2)}), ${benchmark}, on the ${frontier.scope} scope, ${frontier.priceBasis} price basis.`,
     );
+  } else if (frontierNote) {
+    notes.push(frontierNote);
   } else {
     notes.push(
       "No frontier model could be determined; relative ceilings and frontier-delta floors are unavailable.",
@@ -760,6 +809,7 @@ export function evaluateCategories(
   return {
     categories: results,
     frontier,
+    frontierNote,
     calibration: { rows: calibration.rows, notes: calibration.notes },
     workhorseFloor: paidFloor,
     scoreName,

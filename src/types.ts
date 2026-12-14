@@ -358,6 +358,8 @@ export interface ScoreView {
 export interface Frontier {
   modelId: string;
   modelName: string;
+  /** Configured pinned frontier model id; absent when anchoring is automatic. */
+  pinnedModelId?: string | null;
   score: number;
   speed: number | null;
   scope: "fundable" | "all";

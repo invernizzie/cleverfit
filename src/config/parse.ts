@@ -176,8 +176,12 @@ function parseNetwork(root: Reader, base: CleverfitConfig["network"]): Cleverfit
 
 function parseCatalog(root: Reader, base: CleverfitConfig["catalog"]): CleverfitConfig["catalog"] {
   const r = root.child("catalog");
-  r.checkKeys(["frontier_scope", "frontier_price_basis", "score_name"]);
+  r.checkKeys(["frontier_model", "frontier_scope", "frontier_price_basis", "score_name"]);
   return {
+    // Absent keeps the built-in pin; an explicit null restores automatic anchoring.
+    frontierModel: r.has("frontier_model")
+      ? r.optionalString("frontier_model")
+      : base.frontierModel,
     frontierScope: r.enumValue("frontier_scope", ["fundable", "all"] as const, base.frontierScope),
     frontierPriceBasis: r.enumValue(
       "frontier_price_basis",

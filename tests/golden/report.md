@@ -23,7 +23,7 @@ Generated 2026-01-02T00:00:00Z · cleverfit 0.1.0 · catalog schema 1 · profile
 - Generic example volume, not a claim about any person&#39;s usage.
 - Run \`cleverfit usage import --opencode\` to derive a local profile.
 
-- Score name: `artificial_analysis_intelligence_index`; frontier scope: `fundable`; frontier price basis: `list`.
+- Score name: `artificial_analysis_intelligence_index`; frontier scope: `fundable`; frontier price basis: `list`; frontier model: automatic (highest-scored in scope).
 - Funding coverage: free covers \[opencode, openrouter\]; go = opencode-go (subscription, plan go, $10.00/month); openrouter = openrouter (payg, 5.50% fee). Free covers OpenCode Console (opencode) and OpenRouter, not OpenCode Go; Go included models are subscription:go.
 - Output is deterministic for the same catalog and configuration apart from timestamps and paths.
 
@@ -118,6 +118,7 @@ Evidence:
 |---|---:|---:|---|---:|---:|---|---|---|---|---|
 | Go Model<br><code>acme/go-model</code> | 45.00 | 80.0 | fundable | $0.0311 | $0.0031 | list | opencode-go/go-model/go | standard | go | 2026-01-02T00:00:00Z |
 
+- Frontier benchmark automatic: highest-scored model in scope.
 - Scope: fundable models only.
 - Price basis: published list price.
 - Price anchor offer: opencode-go/go-model/go (standard interactive offer).

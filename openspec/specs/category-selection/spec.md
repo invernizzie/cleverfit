@@ -16,12 +16,17 @@ The system SHALL use the Artificial Analysis headline Intelligence Index as the 
 
 ### Requirement: Frontier anchor
 
-The system SHALL define the frontier by default as the highest-scoring model with at least one fundable offer. Configuration MAY widen the scope to the full catalog. The report SHALL print the frontier model, its score, the scope used, and the price basis used for relative ceilings.
+The system SHALL define the frontier benchmark by default as the pinned model configured by `catalog.frontier_model` (built-in default `google/gemini-4-neon`). Configuration MAY pin another model id, or set `frontier_model` to `null` to define the frontier automatically as the highest-scoring model with at least one fundable offer. Configuration MAY widen the scope to the full catalog. A pinned model SHALL respect the configured scope; if it is absent, unscored, or outside the configured scope, the system SHALL determine no frontier and SHALL note the pinned model id. The report SHALL print the frontier model, whether the benchmark is pinned or automatic, its score, the scope used, and the price basis used for relative ceilings.
 
-#### Scenario: Default frontier scope
+#### Scenario: Automatic frontier scope
 
-- **WHEN** the highest-scoring model in the full catalog has no fundable offer
+- **WHEN** `frontier_model` is `null` and the highest-scoring model in the full catalog has no fundable offer and the scope is fundable
 - **THEN** the frontier is the highest-scoring model that does have a fundable offer, and the report names that scope
+
+#### Scenario: Pinned frontier unavailable
+
+- **WHEN** the pinned model is missing from the catalog, has no score, or is not fundable under the fundable scope
+- **THEN** no frontier is determined, frontier-derived thresholds are unavailable, and the report note names the pinned model id
 
 ### Requirement: Relative price anchor
 

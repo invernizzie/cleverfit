@@ -15,11 +15,12 @@ Every score carries `source`, `scoreName`, `dimension`, and `fetchedAt`. A model
 
 ## Frontier
 
-The frontier is the highest-scoring model with at least one fundable offer. It anchors the almost-frontier rule.
+The frontier benchmark is pinned by default to Gemini 4 Neon (`google/gemini-4-neon`, configured as `catalog.frontier_model`). It anchors the almost-frontier rule. Setting `frontier_model` to another model id pins that model instead; setting it to `null` restores automatic anchoring, where the frontier is the highest-scoring model in scope.
 
 - Default scope: fundable models only.
 - Configurable scope: the full catalog, when the user wants an external reference point.
-- The report prints the frontier model, score, scope, and the price basis used for relative ceilings.
+- A pinned model must respect the scope: if it is absent from the catalog, has no score under the configured `score_name`, or is not fundable under the fundable scope, no frontier is determined and the report carries a note naming the pinned model. Frontier-derived floors and relative ceilings are then unavailable.
+- The report prints the frontier model, whether the benchmark is pinned or automatic, score, scope, and the price basis used for relative ceilings.
 - If the frontier changes between runs, the diff names it.
 
 The frontier is a capability reference, not a recommendation. The recommended model usually sits below it on price.
@@ -28,7 +29,7 @@ The frontier is a capability reference, not a recommendation. The recommended mo
 
 Relative ceilings are computed from the frontier's **published list-price blend**, regardless of which funding path the user would use. A subscription-included offer is still favored in the funding-class selection; the ceiling is a capability-cost reference, not a funding decision. A $100 monthly allowance can make the effective frontier price a fraction of list; applying a 10% ceiling to that fraction would produce a target no paid model can meet. The published list-price basis keeps the category meaningful.
 
-- Default: `frontier_price_basis = "list"`.
+- Default: `frontier_model = "google/gemini-4-neon"` (pinned), `frontier_price_basis = "list"`.
 - The anchor offer must be fundable. The engine prefers an unvariant standard interactive offer. If no unvariant offer exists, it falls back to a non-batch/non-free variant; if only a variant is available, the report names the fallback variant and the threshold note carries the same caveat.
 - Fallback: if the frontier has no published list price, use its subscription-effective price and say so.
 - The report always shows both the list-price basis and the frontier's subscription-effective price when one exists. It prints the anchor offer id and variant, and each relative threshold note names the basis offer.
@@ -68,10 +69,10 @@ Near-frontier capability at a fraction of the frontier's cost.
 - Eligibility: score at or above `max(frontierScore - 18, frontierScore * 0.70)`, speed floor 30, features and constraints.
 - Cost ceiling: `frontierListBlendedPrice * 0.12`.
 - Selection: highest score under the ceiling; tie-break lower effective price.
-- These defaults were calibrated on 2026-12-08 so the documented Kimi K3.1 Pro example qualifies. The live frontier scored 65.00. Its standard interactive fundable offer had a published list blend of $1.8740 per 1M tokens, producing a score floor of 47.00 and a ceiling of $0.2249. The engine prefers an unvariant fundable offer; a reference-only offer never anchors a fundable frontier, and any variant fallback is disclosed with the offer and threshold note.
+- The category constants are unchanged (`score_delta` 18, `score_fraction` 0.70, cost ratio 0.12); they now derive from the pinned Gemini 4 Neon benchmark. In the 2026-12-14 catalog Neon scored 62.00 and its standard interactive fundable offer had a published list blend of $0.7313 per 1M tokens, producing a score floor of 44.00 and a ceiling of $0.0878 per 1M. The engine prefers an unvariant fundable offer; a reference-only offer never anchors a fundable frontier, and any variant fallback is disclosed with the offer and threshold note.
 - If no model qualifies, report the closest candidates and the failing dimension (score, price, or speed).
 
-All thresholds are configuration. Defaults are documented, visible in the report, and calibrated against example models.
+All thresholds are configuration. Defaults are documented and visible in the report.
 
 ## Eligibility and constraints
 

@@ -104,6 +104,32 @@ describe("report output", () => {
     );
   });
 
+  test("a pinned frontier is named in the run assumptions and frontier notes", async () => {
+    const config = testConfig((value) => {
+      value.catalog.frontierModel = "acme/go-model";
+    });
+    const result = await buildFixtureReport(config);
+    const markdown = readFileSync(result.reportPath, "utf8");
+    expect(markdown).toContain("frontier model: `acme/go-model`");
+    expect(markdown).toContain("pinned to acme/go-model");
+    const data = readRecommendations(result.recommendationsPath as string) as Recommendations;
+    expect(data.frontier?.pinnedModelId).toBe("acme/go-model");
+  });
+
+  test("a pinned frontier missing from the catalog is named in the no-frontier report path", async () => {
+    const config = testConfig((value) => {
+      value.catalog.frontierModel = "google/gemini-4-neon";
+    });
+    const result = await buildFixtureReport(config);
+    const markdown = readFileSync(result.reportPath, "utf8");
+    expect(markdown).toContain("frontier model: `google/gemini-4-neon`");
+    expect(markdown).toContain("No frontier model could be determined");
+    expect(markdown).toContain("google/gemini-4-neon");
+    expect(markdown).toContain("not present in the catalog");
+    const data = readRecommendations(result.recommendationsPath as string) as Recommendations;
+    expect(data.frontier).toBeNull();
+  });
+
   test("secrets never appear in reports or JSON", async () => {
     const config = testConfig();
     const result = await buildFixtureReport(config);

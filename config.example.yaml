@@ -21,6 +21,7 @@ network:
   user_agent: "cleverfit/{version}"
 
 catalog:
+  frontier_model: google/gemini-4-neon  # pinned benchmark; null = automatic highest-scored
   frontier_scope: fundable          # or "all"
   frontier_price_basis: list        # or "effective"
   score_name: artificial_analysis_intelligence_index
@@ -150,10 +151,10 @@ categories:
     min_rate_limit_rpm: null
     max_results: 10
     score_delta: 18             # score floor = max(frontier - delta, frontier * fraction)
-    score_fraction: 0.70        # calibrated so the documented Kimi K3.1 Pro example qualifies
+    score_fraction: 0.70        # 70% of the frontier benchmark score
     cost_ceiling:
       kind: fraction_of_frontier
-      ratio: 0.12               # calibrated from the frontier's published list-price blend
+      ratio: 0.12               # fraction of the frontier benchmark's published list-price blend
 
 calibration:
   examples:

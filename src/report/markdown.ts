@@ -204,6 +204,17 @@ function frontierSection(evaluation: CategoryEvaluation, config: CleverfitConfig
   const frontier = evaluation.frontier;
   if (!frontier) {
     lines.push("No frontier model could be determined from the current catalog.");
+    const pinnedId = config.catalog.frontierModel ?? null;
+    const note =
+      evaluation.frontierNote ??
+      (pinnedId
+        ? `Pinned frontier model ${pinnedId} could not be determined in the ${config.catalog.frontierScope} scope; no frontier was determined.`
+        : null);
+    if (note) {
+      lines.push("");
+      lines.push(`- ${markdownInline(note)}`);
+      lines.push("");
+    }
   } else {
     lines.push(
       "| Frontier | Score | Speed | Scope | List blend | Effective blend | Basis | Offer | Variant | Funding | Fetched |",
@@ -252,7 +263,6 @@ function frontierSection(evaluation: CategoryEvaluation, config: CleverfitConfig
     lines.push("Relative ceilings use the configured subscription-effective frontier price basis.");
   }
   lines.push("");
-  void config;
   return lines;
 }
 
@@ -573,7 +583,7 @@ export function renderMarkdown(input: MarkdownInput): string {
   for (const line of profileAssumptions(profile)) lines.push(`- ${markdownInline(line)}`);
   lines.push("");
   lines.push(
-    `- Score name: \`${config.catalog.scoreName}\`; frontier scope: \`${config.catalog.frontierScope}\`; frontier price basis: \`${config.catalog.frontierPriceBasis}\`.`,
+    `- Score name: \`${config.catalog.scoreName}\`; frontier scope: \`${config.catalog.frontierScope}\`; frontier price basis: \`${config.catalog.frontierPriceBasis}\`; frontier model: ${config.catalog.frontierModel ? `\`${config.catalog.frontierModel}\`` : "automatic (highest-scored in scope)"}.`,
   );
   lines.push(`- ${markdownInline(fundingCoverage(config))}`);
   lines.push(
