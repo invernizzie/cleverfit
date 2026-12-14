@@ -494,7 +494,11 @@ export function buildCatalog(options: BuildCatalogOptions): BuildCatalogResult {
   const unmatchedBenchmarks: BuildCatalogResult["unmatchedBenchmarks"] = [];
 
   const addScore = (score: CatalogScore) => {
-    const key = `${score.modelId}\u0000${score.scoreName}`;
+    // Score identity is (modelId, scoreName, variant): different reasoning
+    // variants of one model+dimension never dedupe against each other, while
+    // same-variant rows still resolve by provenance/score/fetch recency. A
+    // null/absent variant is its own unspecified-variant row.
+    const key = `${score.modelId}\u0000${score.scoreName}\u0000${score.variant ?? ""}`;
     const current = scoresByKey.get(key);
     scoresByKey.set(key, chooseBetterScore(current, score));
   };
@@ -598,7 +602,10 @@ export function buildCatalog(options: BuildCatalogOptions): BuildCatalogResult {
   }
 
   const scores = [...scoresByKey.values()].sort(
-    (a, b) => a.modelId.localeCompare(b.modelId) || a.scoreName.localeCompare(b.scoreName),
+    (a, b) =>
+      a.modelId.localeCompare(b.modelId) ||
+      a.scoreName.localeCompare(b.scoreName) ||
+      (a.variant ?? "").localeCompare(b.variant ?? ""),
   );
 
   const offersByRecord = new Map<string, SourceOffer[]>();

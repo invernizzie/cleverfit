@@ -19,7 +19,15 @@ import type {
   ScoreView,
   WorkloadProfile,
 } from "../types";
-import { compareStrings, formatUsd, median, round } from "../util/text";
+import {
+  compareStrings,
+  formatUsd,
+  median,
+  modelVariantKey,
+  round,
+  shortScoreVariant,
+  withScoreVariant,
+} from "../util/text";
 
 export interface CategoryEvaluation {
   categories: CategoryResult[];
@@ -44,36 +52,50 @@ interface Failure {
   reason: string;
 }
 
+/**
+ * Score views keyed by (modelId, variant). Every distinct raw variant among a
+ * model's score rows gets its own view; a null/absent variant is the
+ * unspecified-variant view. Speed falls back within the same variant only
+ * (configured row, then headline row, then any row of that variant), so a
+ * variant never inherits another variant's speed.
+ */
 function scoreViews(catalog: Catalog, scoreName: string): Map<string, ScoreView> {
-  const byModel = new Map<string, CatalogScore[]>();
+  const byModelVariant = new Map<string, Map<string, CatalogScore[]>>();
   for (const score of catalog.scores) {
-    const list = byModel.get(score.modelId) ?? [];
+    const byVariant = byModelVariant.get(score.modelId) ?? new Map<string, CatalogScore[]>();
+    const variantKey = score.variant ?? "";
+    const list = byVariant.get(variantKey) ?? [];
     list.push(score);
-    byModel.set(score.modelId, list);
+    byVariant.set(variantKey, list);
+    byModelVariant.set(score.modelId, byVariant);
   }
   const views = new Map<string, ScoreView>();
-  for (const [modelId, scores] of byModel.entries()) {
-    const chosen = scores.find((score) => score.scoreName === scoreName) ?? null;
-    const headline = scores.find(
-      (score) => score.scoreName === "artificial_analysis_intelligence_index",
-    );
-    const withSpeed = scores.find(
-      (score) => score.speedTokensPerSecond !== null && score.speedTokensPerSecond !== undefined,
-    );
-    const speed =
-      chosen?.speedTokensPerSecond ??
-      headline?.speedTokensPerSecond ??
-      withSpeed?.speedTokensPerSecond ??
-      null;
-    views.set(modelId, {
-      modelId,
-      score: chosen?.score ?? null,
-      speed: speed ?? null,
-      scoreName,
-      source: chosen?.source ?? null,
-      dimension: chosen?.dimension ?? null,
-      fetchedAt: chosen?.fetchedAt ?? null,
-    });
+  for (const [modelId, byVariant] of byModelVariant.entries()) {
+    for (const [variantKey, scores] of byVariant.entries()) {
+      const variant = variantKey.length > 0 ? variantKey : null;
+      const chosen = scores.find((score) => score.scoreName === scoreName) ?? null;
+      const headline = scores.find(
+        (score) => score.scoreName === "artificial_analysis_intelligence_index",
+      );
+      const withSpeed = scores.find(
+        (score) => score.speedTokensPerSecond !== null && score.speedTokensPerSecond !== undefined,
+      );
+      const speed =
+        chosen?.speedTokensPerSecond ??
+        headline?.speedTokensPerSecond ??
+        withSpeed?.speedTokensPerSecond ??
+        null;
+      views.set(modelVariantKey(modelId, variant), {
+        modelId,
+        variant,
+        score: chosen?.score ?? null,
+        speed: speed ?? null,
+        scoreName,
+        source: chosen?.source ?? null,
+        dimension: chosen?.dimension ?? null,
+        fetchedAt: chosen?.fetchedAt ?? null,
+      });
+    }
   }
   return views;
 }
@@ -81,6 +103,7 @@ function scoreViews(catalog: Catalog, scoreName: string): Map<string, ScoreView>
 function emptyScore(modelId: string, scoreName: string): ScoreView {
   return {
     modelId,
+    variant: null,
     score: null,
     speed: null,
     scoreName,
@@ -88,6 +111,18 @@ function emptyScore(modelId: string, scoreName: string): ScoreView {
     dimension: null,
     fetchedAt: null,
   };
+}
+
+/** All score views for one base model, variant-ascending; a single null-variant unscored view when the model has no scores. */
+function viewsForModel(
+  views: Map<string, ScoreView>,
+  modelId: string,
+  scoreName: string,
+): ScoreView[] {
+  const found = [...views.values()]
+    .filter((view) => view.modelId === modelId)
+    .sort((a, b) => compareStrings(a.variant ?? "", b.variant ?? ""));
+  return found.length > 0 ? found : [emptyScore(modelId, scoreName)];
 }
 
 function paidScoredFloor(catalog: Catalog, views: Map<string, ScoreView>): number | null {
@@ -101,9 +136,9 @@ function paidScoredFloor(catalog: Catalog, views: Map<string, ScoreView>): numbe
       .map((offer) => offer.modelId),
   );
   const values: number[] = [];
-  for (const modelId of paidModels) {
-    const view = views.get(modelId);
-    if (view?.score !== null && view?.score !== undefined) values.push(view.score);
+  for (const view of views.values()) {
+    if (!paidModels.has(view.modelId)) continue;
+    if (view.score !== null && view.score !== undefined) values.push(view.score);
   }
   return median(values);
 }
@@ -149,8 +184,12 @@ function computeFrontier(
   const rows: Row[] = [];
   for (const model of catalog.models) {
     if (scope === "fundable" && !fundableModelIds.has(model.id)) continue;
-    const view = views.get(model.id);
-    if (!view || view.score === null) continue;
+    // Frontier rows are per (model, variant): the anchor is one specific
+    // variant entry, priced on the model's shared anchor offer.
+    const modelViews = [...views.values()]
+      .filter((view) => view.modelId === model.id && view.score !== null)
+      .sort((a, b) => compareStrings(a.variant ?? "", b.variant ?? ""));
+    if (modelViews.length === 0) continue;
     const offers = offersByModel.get(model.id) ?? [];
     if (offers.length === 0 && scope === "fundable") continue;
     const fundable = offers.filter((offer) => offer.fundable);
@@ -160,24 +199,35 @@ function computeFrontier(
     );
     const standard = unvariant.length > 0 ? unvariant : base.filter((offer) => !isBatchLike(offer));
     const anchorOffers = standard.length > 0 ? standard : base;
-    let best: Row | null = null;
+    let anchor: {
+      listBlended: number | null;
+      effectiveBlended: number | null;
+      offer: CatalogOffer | null;
+    } | null = null;
     for (const offer of anchorOffers) {
       const price = effectivePrice(offer, ctx, model.name);
       const listBlended = Number.isFinite(price.list.blended) ? price.list.blended : null;
       const effectiveBlended = price.available ? price.effective.blended : null;
-      if (!best) {
-        best = { model, view, offers, listBlended, effectiveBlended, offer };
+      if (!anchor) {
+        anchor = { listBlended, effectiveBlended, offer };
         continue;
       }
-      const currentKey = best.listBlended ?? Number.POSITIVE_INFINITY;
+      const currentKey = anchor.listBlended ?? Number.POSITIVE_INFINITY;
       const candidateKey = listBlended ?? Number.POSITIVE_INFINITY;
       if (candidateKey < currentKey) {
-        best = { model, view, offers, listBlended, effectiveBlended, offer };
+        anchor = { listBlended, effectiveBlended, offer };
       }
     }
-    rows.push(
-      best ?? { model, view, offers, listBlended: null, effectiveBlended: null, offer: null },
-    );
+    for (const view of modelViews) {
+      rows.push({
+        model,
+        view,
+        offers,
+        listBlended: anchor?.listBlended ?? null,
+        effectiveBlended: anchor?.effectiveBlended ?? null,
+        offer: anchor?.offer ?? null,
+      });
+    }
   }
 
   rows.sort((a, b) => {
@@ -189,7 +239,10 @@ function computeFrontier(
     const aSpeed = a.view.speed ?? Number.NEGATIVE_INFINITY;
     const bSpeed = b.view.speed ?? Number.NEGATIVE_INFINITY;
     if (aSpeed !== bSpeed) return bSpeed - aSpeed;
-    return compareStrings(a.model.id, b.model.id);
+    return (
+      compareStrings(a.model.id, b.model.id) ||
+      compareStrings(a.view.variant ?? "", b.view.variant ?? "")
+    );
   });
 
   let top: Row | undefined;
@@ -209,8 +262,14 @@ function computeFrontier(
         note: `Pinned frontier model ${pinnedId} is not fundable and is outside the fundable frontier scope; no frontier was determined.`,
       };
     }
-    const pinnedView = views.get(pinnedModel.id);
-    if (!pinnedView || pinnedView.score === null) {
+    // Pinning is by base model id: with per-variant rows (sorted by score
+    // descending, then the shared anchor price, then speed descending, then
+    // variant), the first row for the pinned model is its deterministic
+    // highest-scoring variant row.
+    const pinnedViews = [...views.values()].filter(
+      (view) => view.modelId === pinnedModel.id && view.score !== null,
+    );
+    if (pinnedViews.length === 0) {
       return {
         frontier: null,
         note: `Pinned frontier model ${pinnedId} has no ${config.catalog.scoreName} score; no frontier was determined.`,
@@ -234,6 +293,11 @@ function computeFrontier(
     `Scope: ${scope === "fundable" ? "fundable models only" : "full catalog"}.`,
     `Price basis: ${config.catalog.frontierPriceBasis === "list" ? "published list price" : "subscription-effective price"}.`,
   ];
+  if (top.view.variant) {
+    notes.push(
+      `Reasoning-effort variant: ${top.view.variant} (the raw score variant of this frontier entry; the report's offer-variant column describes the price anchor offer, not this variant).`,
+    );
+  }
   let listBlended = top.listBlended;
   let effectiveBlended = top.effectiveBlended;
   let chosenOffer = top.offer;
@@ -275,7 +339,7 @@ function computeFrontier(
   } else {
     const variant = offerVariant(chosenOffer);
     notes.push(
-      `Price anchor offer: ${chosenOffer.id}${variant ? ` (variant ${variant})` : " (standard interactive offer)"}.`,
+      `Price anchor offer: ${chosenOffer.id}${variant ? ` (offer variant ${variant})` : " (standard interactive offer)"}.`,
     );
     if (!chosenOffer.fundable) {
       notes.push(
@@ -289,7 +353,7 @@ function computeFrontier(
     }
     if (variant !== null) {
       notes.push(
-        `No unvariant fundable offer was available; the relative ceiling falls back to the ${variant} variant.`,
+        `No unvariant fundable offer was available; the relative ceiling falls back to the ${variant} offer variant.`,
       );
     }
   }
@@ -307,6 +371,7 @@ function computeFrontier(
       offerId: chosenOffer?.id ?? null,
       fundingSourceId: chosenOffer?.fundingSourceId ?? null,
       variant: chosenOffer ? offerVariant(chosenOffer) : null,
+      scoreVariant: top.view.variant,
       fetchedAt: chosenOffer?.sourceFetchedAt ?? null,
       notes,
     },
@@ -335,7 +400,7 @@ function resolveCeiling(
       ? " (frontier list price unavailable; subscription-effective basis used)"
       : "";
   const anchor = frontier?.offerId
-    ? ` from ${frontier.offerId}${frontier.variant ? ` (variant ${frontier.variant})` : ""}`
+    ? ` from ${frontier.offerId}${frontier.variant ? ` (offer variant ${frontier.variant})` : ""}`
     : "";
   return {
     resolved: basis * ratio,
@@ -505,15 +570,20 @@ function compareRepresentative(category: CategoryConfig, a: Candidate, b: Candid
   return compareStrings(a.offer.id, b.offer.id);
 }
 
-function representativePerModel(candidates: Candidate[], category: CategoryConfig): Candidate[] {
-  const byModel = new Map<string, Candidate>();
+/** Representative offer per (model, variant): variants of one model stand on their own. */
+function representativePerModelVariant(
+  candidates: Candidate[],
+  category: CategoryConfig,
+): Candidate[] {
+  const byModelVariant = new Map<string, Candidate>();
   for (const candidate of candidates) {
-    const existing = byModel.get(candidate.model.id);
+    const key = modelVariantKey(candidate.model.id, candidate.score.variant);
+    const existing = byModelVariant.get(key);
     if (!existing || compareRepresentative(category, candidate, existing) < 0) {
-      byModel.set(candidate.model.id, candidate);
+      byModelVariant.set(key, candidate);
     }
   }
-  return [...byModel.values()];
+  return [...byModelVariant.values()];
 }
 
 function compareCandidates(a: Candidate, b: Candidate, selection: string): number {
@@ -543,7 +613,11 @@ function compareCandidates(a: Candidate, b: Candidate, selection: string): numbe
     const sp = speed(b) - speed(a);
     if (sp !== 0) return sp;
   }
-  return compareStrings(a.model.id, b.model.id) || compareStrings(a.offer.id, b.offer.id);
+  return (
+    compareStrings(a.model.id, b.model.id) ||
+    compareStrings(a.score.variant ?? "", b.score.variant ?? "") ||
+    compareStrings(a.offer.id, b.offer.id)
+  );
 }
 
 function constraintsFor(offer: CatalogOffer): string[] {
@@ -565,7 +639,7 @@ function evidenceFor(candidate: Candidate, scoreName: string, minSpeed: number |
     );
   } else {
     evidence.push(
-      `Score ${candidate.score.score.toFixed(2)} (${scoreName}) from ${candidate.score.source ?? "unknown"}${candidate.score.fetchedAt ? `, fetched ${candidate.score.fetchedAt.slice(0, 10)}` : ""}.`,
+      `Score ${candidate.score.score.toFixed(2)} (${scoreName}) from ${candidate.score.source ?? "unknown"}${candidate.score.fetchedAt ? `, fetched ${candidate.score.fetchedAt.slice(0, 10)}` : ""}${candidate.score.variant ? `; reasoning variant "${candidate.score.variant}"` : ""}.`,
     );
   }
   if (candidate.score.speed !== null) {
@@ -617,6 +691,7 @@ function toEntry(
     rank,
     modelId: candidate.model.id,
     modelName: candidate.model.name,
+    scoreVariant: candidate.score.variant,
     offerId: candidate.offer.id,
     offerNativeId: candidate.offer.sourceNativeModelId,
     provider: candidate.offer.provider,
@@ -635,26 +710,31 @@ function closestCandidates(
   failures: Array<{ candidate: Candidate; failure: Failure }>,
   limit: number,
 ): ClosestCandidate[] {
-  const byModel = new Map<string, { candidate: Candidate; failure: Failure }>();
+  const byModelVariant = new Map<string, { candidate: Candidate; failure: Failure }>();
   for (const item of failures) {
-    const existing = byModel.get(item.candidate.model.id);
+    const key = modelVariantKey(item.candidate.model.id, item.candidate.score.variant);
+    const existing = byModelVariant.get(key);
     if (!existing) {
-      byModel.set(item.candidate.model.id, item);
+      byModelVariant.set(key, item);
       continue;
     }
     const currentScore = existing.candidate.score.score ?? Number.NEGATIVE_INFINITY;
     const nextScore = item.candidate.score.score ?? Number.NEGATIVE_INFINITY;
-    if (nextScore > currentScore) byModel.set(item.candidate.model.id, item);
+    if (nextScore > currentScore) byModelVariant.set(key, item);
   }
-  const sorted = [...byModel.values()].sort((a, b) => {
+  const sorted = [...byModelVariant.values()].sort((a, b) => {
     const aScore = a.candidate.score.score ?? Number.NEGATIVE_INFINITY;
     const bScore = b.candidate.score.score ?? Number.NEGATIVE_INFINITY;
     if (aScore !== bScore) return bScore - aScore;
-    return compareStrings(a.candidate.model.id, b.candidate.model.id);
+    return (
+      compareStrings(a.candidate.model.id, b.candidate.model.id) ||
+      compareStrings(a.candidate.score.variant ?? "", b.candidate.score.variant ?? "")
+    );
   });
   return sorted.slice(0, limit).map(({ candidate, failure }) => ({
     modelId: candidate.model.id,
     modelName: candidate.model.name,
+    scoreVariant: candidate.score.variant,
     offerId: candidate.offer.id,
     failingDimension: failure.dimension,
     detail: failure.reason,
@@ -690,7 +770,7 @@ export function evaluateCategories(
         ? `pinned to ${frontier.pinnedModelId}`
         : "automatic (highest-scored in scope)";
     notes.push(
-      `Frontier: ${frontier.modelName} (${frontier.score.toFixed(2)}), ${benchmark}, on the ${frontier.scope} scope, ${frontier.priceBasis} price basis.`,
+      `Frontier: ${withScoreVariant(frontier.modelName, frontier.scoreVariant)} (${frontier.score.toFixed(2)}), ${benchmark}, on the ${frontier.scope} scope, ${frontier.priceBasis} price basis.`,
     );
   } else if (frontierNote) {
     notes.push(frontierNote);
@@ -732,23 +812,28 @@ export function evaluateCategories(
       if (!model) continue;
       const price = priceCache.get(offer.id);
       if (!price) continue;
-      const candidate: Candidate = {
-        model,
-        offer,
-        price,
-        score: views.get(model.id) ?? emptyScore(model.id, scoreName),
-        fundingClass: offer.fundingClass,
-      };
-      const failures = eligibilityFailures(category, thresholds, candidate);
-      const firstFailure = failures[0];
-      if (firstFailure) {
-        excluded.push({ candidate, failure: firstFailure, failures });
-      } else {
-        eligible.push(candidate);
+      // One candidate per (model, variant, offer): the same shared offer
+      // produces one pooled entry per variant, each with that variant's
+      // score/speed at the offer's price.
+      for (const score of viewsForModel(views, model.id, scoreName)) {
+        const candidate: Candidate = {
+          model,
+          offer,
+          price,
+          score,
+          fundingClass: offer.fundingClass,
+        };
+        const failures = eligibilityFailures(category, thresholds, candidate);
+        const firstFailure = failures[0];
+        if (firstFailure) {
+          excluded.push({ candidate, failure: firstFailure, failures });
+        } else {
+          eligible.push(candidate);
+        }
       }
     }
 
-    const rankedCandidates = representativePerModel(eligible, category).sort((a, b) => {
+    const rankedCandidates = representativePerModelVariant(eligible, category).sort((a, b) => {
       const fundingDelta =
         fundingIndexOf(category, a.fundingClass) - fundingIndexOf(category, b.fundingClass);
       if (fundingDelta !== 0) return fundingDelta;
@@ -756,7 +841,11 @@ export function evaluateCategories(
       if (priceDelta !== 0) return priceDelta;
       const selectionDelta = compareCandidates(a, b, category.selection);
       if (selectionDelta !== 0) return selectionDelta;
-      return compareStrings(a.model.id, b.model.id) || compareStrings(a.offer.id, b.offer.id);
+      return (
+        compareStrings(a.model.id, b.model.id) ||
+        compareStrings(a.score.variant ?? "", b.score.variant ?? "") ||
+        compareStrings(a.offer.id, b.offer.id)
+      );
     });
 
     const ranked = rankedCandidates.map((candidate, index) =>
@@ -764,19 +853,24 @@ export function evaluateCategories(
     );
     allRanked.set(category.id, ranked);
 
-    const rankedModelIds = new Set(rankedCandidates.map((candidate) => candidate.model.id));
-    const nearMissByModel = new Map<string, { candidate: Candidate; failure: Failure }>();
+    const rankedVariantKeys = new Set(
+      rankedCandidates.map((candidate) =>
+        modelVariantKey(candidate.model.id, candidate.score.variant),
+      ),
+    );
+    const nearMissByModelVariant = new Map<string, { candidate: Candidate; failure: Failure }>();
     for (const item of excluded) {
       if (item.failures.length !== 1) continue;
-      if (rankedModelIds.has(item.candidate.model.id)) continue;
+      const key = modelVariantKey(item.candidate.model.id, item.candidate.score.variant);
+      if (rankedVariantKeys.has(key)) continue;
       const failure = item.failures[0];
       if (!failure) continue;
-      const existing = nearMissByModel.get(item.candidate.model.id);
+      const existing = nearMissByModelVariant.get(key);
       if (!existing || compareRepresentative(category, item.candidate, existing.candidate) < 0) {
-        nearMissByModel.set(item.candidate.model.id, { candidate: item.candidate, failure });
+        nearMissByModelVariant.set(key, { candidate: item.candidate, failure });
       }
     }
-    const alternatives: CategoryAlternative[] = [...nearMissByModel.values()]
+    const alternatives: CategoryAlternative[] = [...nearMissByModelVariant.values()]
       .sort((a, b) => {
         const fundingDelta =
           fundingIndexOf(category, a.candidate.fundingClass) -
@@ -790,7 +884,10 @@ export function evaluateCategories(
         const aSpeed = a.candidate.score.speed ?? Number.NEGATIVE_INFINITY;
         const bSpeed = b.candidate.score.speed ?? Number.NEGATIVE_INFINITY;
         if (aSpeed !== bSpeed) return bSpeed - aSpeed;
-        return compareStrings(a.candidate.model.id, b.candidate.model.id);
+        return (
+          compareStrings(a.candidate.model.id, b.candidate.model.id) ||
+          compareStrings(a.candidate.score.variant ?? "", b.candidate.score.variant ?? "")
+        );
       })
       .slice(0, 5)
       .map(({ candidate, failure }) => ({
@@ -804,6 +901,7 @@ export function evaluateCategories(
       .map(({ candidate, failure }) => ({
         modelId: candidate.model.id,
         modelName: candidate.model.name,
+        scoreVariant: candidate.score.variant,
         offerId: candidate.offer.id,
         fundingClass: candidate.fundingClass,
         reason: failure.reason,
@@ -879,17 +977,25 @@ function buildCalibration(
           ) ??
           results.find((result) => result.name.toLowerCase().includes("free"));
         const pick = freeResult?.ranked[0] ?? null;
+        const pickShort = pick ? shortScoreVariant(pick.scoreVariant) : null;
         rows.push({
           example: "Best free model",
           expected: expectedCategory?.id ?? label,
-          placement: freeResult && pick ? `${freeResult.id} (#${pick.rank})` : "no free pick",
+          placement:
+            freeResult && pick
+              ? `${freeResult.id} (#${pick.rank})${pickShort ? ` (${pickShort})` : ""}`
+              : "no free pick",
           modelId: pick?.modelId ?? null,
           modelName: pick?.modelName ?? null,
+          scoreVariant: pick?.scoreVariant ?? null,
           score: pick?.score ?? null,
           effectivePriceUsd: pick?.price.effective.blended ?? null,
         });
         continue;
       }
+      // Calibration matching stays by base model id: every variant entry of
+      // the model is a placement candidate, and the placed entry flags its
+      // own variant.
       const placements = placementsByModel.get(example) ?? [];
       const placement =
         (expectedCategory
@@ -897,14 +1003,23 @@ function buildCalibration(
           : undefined) ??
         placements[0] ??
         null;
-      const view = views.get(example) ?? null;
+      const bestView =
+        viewsForModel(views, example, config.catalog.scoreName).sort(
+          (a, b) =>
+            (b.score ?? Number.NEGATIVE_INFINITY) - (a.score ?? Number.NEGATIVE_INFINITY) ||
+            compareStrings(a.variant ?? "", b.variant ?? ""),
+        )[0] ?? null;
+      const placementShort = placement ? shortScoreVariant(placement.entry.scoreVariant) : null;
       rows.push({
         example,
         expected: expectedCategory?.id ?? label,
-        placement: placement ? `${placement.categoryId} (#${placement.entry.rank})` : "not ranked",
+        placement: placement
+          ? `${placement.categoryId} (#${placement.entry.rank})${placementShort ? ` (${placementShort})` : ""}`
+          : "not ranked",
         modelId: example,
         modelName: placement?.entry.modelName ?? null,
-        score: view?.score ?? placement?.entry.score ?? null,
+        scoreVariant: placement?.entry.scoreVariant ?? bestView?.variant ?? null,
+        score: placement?.entry.score ?? bestView?.score ?? null,
         effectivePriceUsd: placement?.entry.price.effective.blended ?? null,
       });
       if (!placement) {

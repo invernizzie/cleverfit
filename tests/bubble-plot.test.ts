@@ -33,6 +33,7 @@ import type {
   PriceSchedule,
   WorkloadProfile,
 } from "../src/types";
+import { modelVariantKey } from "../src/util/text";
 import { testConfig } from "./helpers";
 
 const FETCHED = "2026-01-02T00:00:00Z";
@@ -94,12 +95,18 @@ function score(
   };
 }
 
-function headline(modelId: string, value: number, speed: number | null = null): CatalogScore {
+function headline(
+  modelId: string,
+  value: number,
+  speed: number | null = null,
+  variant: string | null = null,
+): CatalogScore {
   return score({
     modelId,
     scoreName: HEADLINE_SCORE_NAME,
     score: value,
     speedTokensPerSecond: speed,
+    variant,
   });
 }
 
@@ -335,7 +342,7 @@ describe("bubble data builder", () => {
     expect(data.omittedFreeOnlyModels).toBe(0);
     expect(data.omittedNoAvailablePrice).toBe(1);
     const caption = bubblePlotCaption(data);
-    expect(caption).toContain("1 plotted of 4 catalog models");
+    expect(caption).toContain("1 plotted of 4 model-variant points from 4 catalog models");
     expect(caption).toContain("1 with no headline AA Intelligence Index score");
     expect(caption).toContain("1 with a headline score but no fundable offer");
     expect(caption).toContain(
@@ -402,14 +409,17 @@ describe("bubble data builder", () => {
       data.omittedNoFundableOffer +
       data.omittedFreeOnlyModels +
       data.omittedNoAvailablePrice;
-    expect(accounted).toBe(data.totalModels);
+    expect(accounted).toBe(data.totalModelVariants);
+    expect(data.totalModelVariants).toBe(data.totalModels);
     const caption = bubblePlotCaption(data);
     expect(caption).toContain(
       "1 with a headline score but only free fundable offers (free offerings are excluded from this plot)",
     );
     expect(caption).toContain("selected best paid fundable offer");
-    expect(caption).toContain("(x, log scale; tick labels are true prices)");
-    expect(bubblePlotAltText(data)).toContain("1 models plotted, 3 omitted");
+    expect(caption).toContain(
+      "(x, log scale; tick labels are true prices; the best paid offer is shared by all variants of a model)",
+    );
+    expect(bubblePlotAltText(data)).toContain("1 model-variant points plotted, 3 omitted");
   });
 
   test("unknown speed is plotted hollow, and speed falls back like the tables", () => {
@@ -441,7 +451,9 @@ describe("bubble data builder", () => {
     expect(byId.get("acme/fallback-speed")?.speed).toBe(120);
     expect(byId.get("acme/fallback-speed")?.radiusPx).toBeCloseTo(2 * Math.sqrt(120), 10);
     expect(data.unknownSpeedCount).toBe(2);
-    expect(bubblePlotCaption(data)).toContain("2 plotted model(s) have unknown speed");
+    expect(bubblePlotCaption(data)).toContain(
+      "2 plotted model-variant point(s) have unknown speed",
+    );
   });
 
   test("output is deterministic regardless of catalog array order", () => {
@@ -603,7 +615,7 @@ describe("frontier and category-lead labelling", () => {
     const data = build(pruningCatalog());
     const caption = bubblePlotCaption(data);
     expect(caption).toContain("3 bubble(s) are labelled in total");
-    expect(caption).toContain("3 Pareto-frontier model(s)");
+    expect(caption).toContain("3 Pareto-frontier model-variant point(s)");
     expect(caption).toContain("category leads");
     expect(caption).toContain("highest-ranked plotted model");
     expect(caption).not.toContain("near-frontier");
@@ -892,6 +904,7 @@ describe("lab casing normalization", () => {
         mk({ modelId: "acme/three", modelName: "Three", priceUsdPer1m: 3, score: 30, lab: "Acme" }),
       ],
       totalModels: 3,
+      totalModelVariants: 3,
       unknownSpeedCount: 0,
       omittedNoHeadlineScore: 0,
       omittedNoFundableOffer: 0,
@@ -1014,7 +1027,7 @@ describe("bubble SVG rendering", () => {
     expect(svg).toContain(">$0.1<");
     expect(svg).not.toContain(">$0<");
     expect(svg.toLowerCase()).not.toContain("asinh");
-    expect(bubblePlotAltText(data)).toContain("0 models plotted, 1 omitted");
+    expect(bubblePlotAltText(data)).toContain("0 model-variant points plotted, 1 omitted");
   });
 
   test("caption carries provenance fetched dates", () => {
@@ -1024,7 +1037,9 @@ describe("bubble SVG rendering", () => {
     expect(caption).toContain("headline AA scores fetched 2026-01-02");
     expect(caption).toContain("selected offers fetched 2026-01-02");
     expect(caption).toContain("USD per 1M tokens");
-    expect(caption).toContain("(x, log scale; tick labels are true prices)");
+    expect(caption).toContain(
+      "(x, log scale; tick labels are true prices; the best paid offer is shared by all variants of a model)",
+    );
     expect(caption).not.toContain("asinh");
     expect(caption).toContain("headline AA Intelligence Index (y)");
     expect(bubblePlotAltText(data)).toContain(
@@ -1177,6 +1192,7 @@ describe("bubble SVG rendering", () => {
         mk({ modelId: "other/delta", modelName: "Other: Delta", priceUsdPer1m: 100, score: 5 }),
       ],
       totalModels: 4,
+      totalModelVariants: 4,
       unknownSpeedCount: 0,
       omittedNoHeadlineScore: 0,
       omittedNoFundableOffer: 0,
@@ -1195,6 +1211,166 @@ describe("bubble SVG rendering", () => {
     expect(svg).not.toContain(">Delta</text>");
     expect(svg).toContain('data-lab-legend="Lab"');
     expect(svg).toContain('data-lab-legend="Other"');
+  });
+});
+
+describe("reasoning-variant bubbles", () => {
+  function variantCatalog(): Catalog {
+    return catalog({
+      models: [
+        model("anthropic/fable", "Anthropic: Claude Fable 5.2"),
+        model("acme/plain", "Acme: Plain"),
+      ],
+      offers: [
+        paygOffer("openrouter/fable/openrouter", "anthropic/fable", 1),
+        paygOffer("openrouter/plain/openrouter", "acme/plain", 2),
+      ],
+      scores: [
+        headline("anthropic/fable", 65, 100, "Max, Default Fallback"),
+        headline("anthropic/fable", 40, 250, "Low"),
+        headline("acme/plain", 30, 80),
+      ],
+    });
+  }
+
+  test("one bubble per variant, sharing the model's best paid offer, with parenthetical labels", () => {
+    const data = build(variantCatalog());
+    const fable = data.points.filter((point) => point.modelId === "anthropic/fable");
+    expect(fable).toHaveLength(2);
+    expect(fable.map((point) => point.scoreVariant)).toEqual(["Low", "Max, Default Fallback"]);
+    expect(new Set(fable.map((point) => point.offerId)).size).toBe(1);
+    expect(fable[0]?.priceUsdPer1m).toBe(fable[1]?.priceUsdPer1m);
+    const byVariant = new Map(fable.map((point) => [point.scoreVariant, point]));
+    expect(byVariant.get("Max, Default Fallback")?.displayLabel).toBe("Claude Fable 5.2 (Max)");
+    expect(byVariant.get("Low")?.displayLabel).toBe("Claude Fable 5.2 (Low)");
+    expect(byVariant.get("Max, Default Fallback")?.speed).toBe(100);
+    expect(byVariant.get("Low")?.speed).toBe(250);
+    // The null-variant model keeps one point with no variant suffix.
+    const plain = data.points.find((point) => point.modelId === "acme/plain");
+    expect(plain?.scoreVariant).toBeNull();
+    expect(plain?.displayLabel).toBe("Plain");
+    expect(data.totalModels).toBe(2);
+    expect(data.totalModelVariants).toBe(3);
+    const accounted =
+      data.points.length +
+      data.omittedNoHeadlineScore +
+      data.omittedNoFundableOffer +
+      data.omittedFreeOnlyModels +
+      data.omittedNoAvailablePrice;
+    expect(accounted).toBe(data.totalModelVariants);
+
+    const svg = renderBubblePlotSvg(data);
+    // Max dominates at the shared price: it is the frontier point and is
+    // labelled with the parenthetical variant; Low stays unlabelled.
+    expect(svg).toContain(">Claude Fable 5.2 (Max)</text>");
+    expect(svg).not.toContain(">Claude Fable 5.2 (Low)</text>");
+    expect(svg).toContain("<title>Anthropic: Claude Fable 5.2 (Max) — AA Intelligence Index 65.00");
+    expect(svg).toContain('data-score-variant="Max, Default Fallback"');
+    expect(bubblePlotCaption(data)).toContain("3 plotted of 3 model-variant points");
+    expect(bubblePlotCaption(data)).toContain("1 Pareto-frontier model-variant point(s)");
+    expect(bubblePlotAltText(data)).toContain("Each bubble is one model-variant coloured by lab");
+    expect(bubblePlotAltText(data)).toContain("3 model-variant points plotted, 0 omitted");
+  });
+
+  test("Pareto frontier and category leads are variant-aware", () => {
+    const cat = catalog({
+      models: [model("acme/a", "Acme: A"), model("acme/b", "Acme: B")],
+      offers: [
+        paygOffer("openrouter/a/openrouter", "acme/a", 1),
+        paygOffer("openrouter/b/openrouter", "acme/b", 2),
+      ],
+      scores: [
+        headline("acme/a", 60, 100, "Max"),
+        headline("acme/a", 40, 100, "Low"),
+        headline("acme/b", 70, 100),
+      ],
+    });
+    const data = buildBubblePlotData({
+      config: testConfig(),
+      catalog: cat,
+      profile: profile(),
+      // Ranked list names the Low variant first (e.g. a category pick):
+      // the lead label must land on that specific point.
+      categoryRankedPointKeys: [
+        [modelVariantKey("acme/a", "Low"), modelVariantKey("acme/a", "Max")],
+      ],
+    });
+    const point = (modelId: string, variant: string | null) =>
+      data.points.find(
+        (item) => item.modelId === modelId && (item.scoreVariant ?? null) === variant,
+      );
+    // Same price: Max (60) dominates Low (40); B (70 at a higher price) is
+    // also on the frontier.
+    expect(point("acme/a", "Max")?.onParetoFrontier).toBe(true);
+    expect(point("acme/a", "Low")?.onParetoFrontier).toBe(false);
+    expect(point("acme/b", null)?.onParetoFrontier).toBe(true);
+    expect(point("acme/a", "Low")?.labeled).toBe(true);
+    expect(point("acme/a", "Low")?.displayLabel).toBe("A (Low)");
+    expect(data.points.filter((item) => item.labeled)).toHaveLength(3);
+    expect(bubblePlotCaption(data)).toContain("2 Pareto-frontier model-variant point(s)");
+    const svg = renderBubblePlotSvg(data);
+    expect(svg).toContain(">A (Low)</text>");
+    expect(svg).toContain(">A (Max)</text>");
+    expect(svg).toContain(">B</text>");
+  });
+
+  test("unknown-speed hollow treatment is per variant row", () => {
+    const cat = catalog({
+      models: [model("acme/a", "Acme: A")],
+      offers: [paygOffer("openrouter/a/openrouter", "acme/a", 1)],
+      scores: [headline("acme/a", 60, null, "Max"), headline("acme/a", 40, 100, "Low")],
+    });
+    const data = build(cat);
+    const max = data.points.find((point) => point.scoreVariant === "Max");
+    const low = data.points.find((point) => point.scoreVariant === "Low");
+    expect(max?.speed).toBeNull();
+    expect(max?.radiusPx).toBe(UNKNOWN_SPEED_RADIUS_PX);
+    expect(low?.speed).toBe(100);
+    expect(low?.radiusPx).toBe(20);
+    expect(data.unknownSpeedCount).toBe(1);
+  });
+
+  test("a variant with only specialist rows counts as a no-headline omission", () => {
+    const cat = catalog({
+      models: [model("acme/a", "Acme: A")],
+      offers: [paygOffer("openrouter/a/openrouter", "acme/a", 1)],
+      scores: [
+        headline("acme/a", 40, 100, "Low"),
+        score({
+          modelId: "acme/a",
+          scoreName: "artificial_analysis_coding_index",
+          dimension: "coding",
+          score: 50,
+          variant: "Max",
+        }),
+      ],
+    });
+    const data = build(cat);
+    expect(data.points.map((point) => point.scoreVariant)).toEqual(["Low"]);
+    expect(data.omittedNoHeadlineScore).toBe(1);
+    expect(data.totalModelVariants).toBe(2);
+    expect(
+      data.points.length +
+        data.omittedNoHeadlineScore +
+        data.omittedNoFundableOffer +
+        data.omittedFreeOnlyModels +
+        data.omittedNoAvailablePrice,
+    ).toBe(data.totalModelVariants);
+    expect(bubblePlotCaption(data)).toContain("1 plotted of 2 model-variant points");
+    expect(bubblePlotAltText(data)).toContain("1 model-variant points plotted, 1 omitted");
+  });
+
+  test("shortenModelLabel appends the short variant form and keeps the suffix within budget", () => {
+    expect(shortenModelLabel("Anthropic: Claude Fable 5.2", "Max, Default Fallback")).toBe(
+      "Claude Fable 5.2 (Max)",
+    );
+    expect(shortenModelLabel("Anthropic: Claude Fable 5.2", null)).toBe("Claude Fable 5.2");
+    expect(shortenModelLabel("Anthropic: Claude Fable 5.2", "Xhigh, Default Fallback")).toBe(
+      "Claude Fable 5.2 (Xhigh)",
+    );
+    const long = shortenModelLabel(`Lab: ${"x".repeat(40)}`, "Xhigh");
+    expect(long.endsWith("(Xhigh)")).toBe(true);
+    expect(long.length).toBeLessThanOrEqual(30);
   });
 });
 

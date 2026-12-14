@@ -7,6 +7,7 @@ import type {
   ReportDiff,
   SourceStatus,
 } from "../types";
+import { modelVariantKey, withScoreVariant } from "../util/text";
 
 export interface CurrentReportState {
   categories: CategoryResult[];
@@ -21,12 +22,16 @@ interface Placement {
 }
 
 function placements(categories: CategoryResult[]): Map<string, Placement[]> {
+  // Keyed by (model, reasoning variant); entries from older
+  // recommendations.json files have no scoreVariant and key as the
+  // unspecified-variant entry.
   const map = new Map<string, Placement[]>();
   for (const category of categories) {
     for (const entry of category.ranked) {
-      const list = map.get(entry.modelId) ?? [];
+      const key = modelVariantKey(entry.modelId, entry.scoreVariant ?? null);
+      const list = map.get(key) ?? [];
       list.push({ categoryId: category.id, entry });
-      map.set(entry.modelId, list);
+      map.set(key, list);
     }
   }
   return map;
@@ -53,6 +58,7 @@ function sortedEntries(entries: ReportDiff["additions"]): ReportDiff["additions"
   return entries.sort(
     (a, b) =>
       a.modelId.localeCompare(b.modelId) ||
+      (a.scoreVariant ?? "").localeCompare(b.scoreVariant ?? "") ||
       String(a.from ?? "").localeCompare(String(b.from ?? "")),
   );
 }
@@ -87,15 +93,18 @@ export function diffReports(
   const scoreChanges: ReportDiff["scoreChanges"] = [];
   const allowanceChanges: ReportDiff["allowanceChanges"] = [];
 
-  for (const [modelId, list] of currentPlacements.entries()) {
+  for (const [key, list] of currentPlacements.entries()) {
     const currentFirst = firstPlacement(list);
-    const previousList = previousPlacements.get(modelId);
+    const previousList = previousPlacements.get(key);
     const previousFirst = firstPlacement(previousList);
     if (!currentFirst) continue;
+    const modelId = currentFirst.entry.modelId;
+    const scoreVariant = currentFirst.entry.scoreVariant ?? null;
     if (!previousFirst) {
       additions.push({
         modelId,
         modelName: currentFirst.entry.modelName,
+        scoreVariant,
         to: `${currentFirst.categoryId} #${currentFirst.entry.rank}`,
         detail: `New recommendation in ${currentFirst.categoryId}`,
       });
@@ -110,6 +119,7 @@ export function diffReports(
         additions.push({
           modelId,
           modelName: placement.entry.modelName,
+          scoreVariant,
           to: `${placement.categoryId} #${placement.entry.rank}`,
           detail: `New placement in ${placement.categoryId}`,
         });
@@ -119,6 +129,7 @@ export function diffReports(
         rankingMoves.push({
           modelId,
           modelName: placement.entry.modelName,
+          scoreVariant,
           from: `${placement.categoryId} #${previousPlacement.entry.rank}`,
           to: `${placement.categoryId} #${placement.entry.rank}`,
           detail: "Rank changed",
@@ -135,6 +146,7 @@ export function diffReports(
       priceChanges.push({
         modelId,
         modelName: currentFirst.entry.modelName,
+        scoreVariant,
         from: previousFirst.entry.price.effective.blended,
         to: currentFirst.entry.price.effective.blended,
         detail: `Effective blended price changed by at least ${priceChangeThresholdPercent}%`,
@@ -146,6 +158,7 @@ export function diffReports(
       scoreChanges.push({
         modelId,
         modelName: currentFirst.entry.modelName,
+        scoreVariant,
         from: previousScore,
         to: currentScore,
         detail: "Benchmark score changed",
@@ -163,19 +176,21 @@ export function diffReports(
       allowanceChanges.push({
         modelId,
         modelName: currentFirst.entry.modelName,
+        scoreVariant,
         from: previousConsumption === null ? null : Number((previousConsumption * 100).toFixed(1)),
         to: currentConsumption === null ? null : Number((currentConsumption * 100).toFixed(1)),
         detail: `Exclusive-use allowance consumption (percent) and/or plan allowance changed; allowance ${previousAllowance ?? "n/a"} -> ${currentAllowance ?? "n/a"} USD/month`,
       });
     }
   }
-  for (const [modelId, list] of previousPlacements.entries()) {
-    if (currentPlacements.has(modelId)) continue;
+  for (const [key, list] of previousPlacements.entries()) {
+    if (currentPlacements.has(key)) continue;
     const previousFirst = firstPlacement(list);
     if (!previousFirst) continue;
     removals.push({
-      modelId,
+      modelId: previousFirst.entry.modelId,
       modelName: previousFirst.entry.modelName,
+      scoreVariant: previousFirst.entry.scoreVariant ?? null,
       from: `${previousFirst.categoryId} #${previousFirst.entry.rank}`,
       detail: "No longer recommended",
     });
@@ -218,9 +233,23 @@ export function diffReports(
     frontierChange = {
       modelId: current.frontier?.modelId ?? "none",
       modelName: current.frontier?.modelName ?? "none",
+      scoreVariant: current.frontier?.scoreVariant ?? null,
       from: previous.frontier?.modelName ?? "none",
       to: current.frontier?.modelName ?? "none",
       detail: "Frontier model changed",
+    };
+  } else if (
+    previous.frontier &&
+    current.frontier &&
+    (previous.frontier.scoreVariant ?? null) !== (current.frontier.scoreVariant ?? null)
+  ) {
+    frontierChange = {
+      modelId: current.frontier.modelId,
+      modelName: current.frontier.modelName,
+      scoreVariant: current.frontier.scoreVariant ?? null,
+      from: withScoreVariant(previous.frontier.modelName, previous.frontier.scoreVariant ?? null),
+      to: withScoreVariant(current.frontier.modelName, current.frontier.scoreVariant ?? null),
+      detail: "Frontier reasoning variant changed",
     };
   } else if (
     previous.frontier &&

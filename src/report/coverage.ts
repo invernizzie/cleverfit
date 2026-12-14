@@ -76,11 +76,12 @@ export function buildCoverage(
   const offerById = new Map(catalog.offers.map((offer) => [offer.id, offer]));
   for (const category of evaluation.categories) {
     for (const exclusion of category.exclusions) {
-      const key = `${exclusion.modelId}\u0000${exclusion.offerId}\u0000${exclusion.reason}`;
+      const key = `${exclusion.modelId}\u0000${exclusion.scoreVariant ?? ""}\u0000${exclusion.offerId}\u0000${exclusion.reason}`;
       if (!excludedMap.has(key)) {
         excludedMap.set(key, {
           modelId: exclusion.modelId,
           modelName: exclusion.modelName,
+          scoreVariant: exclusion.scoreVariant ?? null,
           offerId: exclusion.offerId,
           provider: offerById.get(exclusion.offerId)?.provider ?? "unknown",
           fundingClass: exclusion.fundingClass,
@@ -90,11 +91,12 @@ export function buildCoverage(
     }
   }
   for (const exclusion of catalog.excludedOffers) {
-    const key = `${exclusion.modelId}\u0000${exclusion.offerId}\u0000${exclusion.reason}`;
+    const key = `${exclusion.modelId}\u0000\u0000${exclusion.offerId}\u0000${exclusion.reason}`;
     if (!excludedMap.has(key)) {
       excludedMap.set(key, {
         modelId: exclusion.modelId,
         modelName: modelById.get(exclusion.modelId)?.name ?? exclusion.modelId,
+        scoreVariant: null,
         offerId: exclusion.offerId,
         provider: exclusion.provider,
         fundingClass: null,

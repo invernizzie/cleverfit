@@ -1,9 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { evaluateCategories } from "../src/categories/engine";
+import { resolveProfile } from "../src/pricing/profile";
+import { buildCoverage } from "../src/report/coverage";
 import { diffReports } from "../src/report/diff";
-import type { Recommendations, ReportDiff } from "../src/types";
-import { buildFixtureReport, readRecommendations, testConfig } from "./helpers";
+import { renderMarkdown } from "../src/report/markdown";
+import type {
+  Catalog,
+  CatalogModel,
+  CatalogOffer,
+  CatalogScore,
+  Recommendations,
+  ReportDiff,
+} from "../src/types";
+import { buildFixtureReport, readRecommendations, tempDir, testConfig } from "./helpers";
 
 const GOLDEN = resolve(import.meta.dir, "golden", "report.md");
 
@@ -139,6 +150,124 @@ describe("report output", () => {
     expect(data.categories.every((category) => !("selectedFundingClass" in category))).toBe(true);
   });
 
+  test("report tables append the short reasoning variant in parentheses and keep the offer-variant wording distinct", () => {
+    const config = testConfig((value) => {
+      value.catalog.frontierModel = "openai/gpt-6.1-terra";
+    });
+    const model: CatalogModel = {
+      id: "openai/gpt-6.1-terra",
+      name: "GPT-6.1 Terra",
+      aliases: ["openai/gpt-6.1-terra"],
+      sourceIds: ["test"],
+      capabilities: { tools: true },
+      contextWindow: 200000,
+    };
+    const offer: CatalogOffer = {
+      id: "openrouter/gpt-6.1-terra/openrouter",
+      sourceNativeModelId: "openai/gpt-6.1-terra",
+      modelId: model.id,
+      provider: "openrouter",
+      fundingSourceId: "openrouter",
+      fundingClass: "payg",
+      sourceId: "openrouter",
+      sourceFetchedAt: "2026-01-02T00:00:00Z",
+      fundable: true,
+      price: {
+        currency: "USD",
+        unit: "per_1m_tokens",
+        input: 0.1,
+        output: 0.4,
+        cacheRead: 0,
+        cacheWrite: 0,
+      },
+      allowance: null,
+      constraints: {},
+      provenance: "api",
+    };
+    const score = (value: number, speed: number, variant: string): CatalogScore => ({
+      modelId: model.id,
+      source: "test",
+      scoreName: "artificial_analysis_intelligence_index",
+      dimension: "headline",
+      score: value,
+      speedTokensPerSecond: speed,
+      fetchedAt: "2026-01-02T00:00:00Z",
+      provenance: "api",
+      variant,
+    });
+    const catalog: Catalog = {
+      schemaVersion: 1,
+      generatedAt: "2026-01-02T00:00:00Z",
+      sources: [],
+      models: [model],
+      offers: [offer],
+      excludedOffers: [],
+      scores: [score(51, 67, "Max, Default Fallback"), score(30, 150, "Low")],
+      unresolved: [],
+      unmatchedBenchmarks: [],
+      warnings: [],
+      counts: {
+        models: 1,
+        offers: 1,
+        fundableOffers: 1,
+        referenceOnlyOffers: 0,
+        excludedOffers: 0,
+        scores: 2,
+        unresolved: 0,
+        unscoredModels: 0,
+      },
+    };
+    const profile = resolveProfile(config, tempDir("variant-report"), null, undefined);
+    const evaluation = evaluateCategories(config, catalog, profile);
+    const workhorse = evaluation.categories.find((category) => category.id === "workhorse");
+    expect(workhorse?.ranked[0]?.scoreVariant).toBe("Max, Default Fallback");
+    expect(evaluation.frontier?.scoreVariant).toBe("Max, Default Fallback");
+    expect(evaluation.frontier?.pinnedModelId).toBe("openai/gpt-6.1-terra");
+    expect(evaluation.frontier?.variant).toBeNull();
+
+    const thresholds: Recommendations["thresholds"] = {};
+    for (const category of evaluation.categories) thresholds[category.id] = category.thresholds;
+    const recommendations: Recommendations = {
+      schemaVersion: 1,
+      cleverfitVersion: "0.1.0",
+      generatedAt: "2026-01-02T00:00:00Z",
+      profile: {
+        id: profile.id,
+        provenance: profile.provenance,
+        shares: profile.shares,
+        contextP95: profile.contextP95 ?? null,
+        monthly: profile.monthly ?? null,
+        assumptions: profile.assumptions ?? [],
+      },
+      catalog: { schemaVersion: 1, generatedAt: catalog.generatedAt, sources: catalog.sources },
+      thresholds,
+      frontier: evaluation.frontier,
+      categories: evaluation.categories,
+      calibration: evaluation.calibration,
+      coverage: buildCoverage(config, catalog, evaluation, profile),
+      diff: {
+        available: false,
+        reason: "test",
+        additions: [],
+        removals: [],
+        rankingMoves: [],
+        priceChanges: [],
+        scoreChanges: [],
+        allowanceChanges: [],
+        thresholdChanges: [],
+        frontierChange: null,
+        sourceChanges: [],
+      },
+    };
+    const markdown = renderMarkdown({ recommendations, config, catalog, profile, evaluation });
+    expect(markdown).toContain("**GPT-6.1 Terra (Max)**");
+    expect(markdown).toContain("**Recommended pick:** GPT-6.1 Terra (Max)");
+    expect(markdown).toContain("| Offer variant |");
+    expect(markdown).not.toContain("| Variant |");
+    expect(markdown).toContain("Frontier benchmark pinned to openai/gpt-6.1-terra");
+    expect(markdown).toContain("Reasoning-effort variant: Max, Default Fallback");
+  });
+
   test("secrets never appear in reports or JSON", async () => {
     const config = testConfig();
     const result = await buildFixtureReport(config);
@@ -197,6 +326,7 @@ describe("diff engine", () => {
               rank: 1,
               modelId: "acme/a",
               modelName: "A",
+              scoreVariant: null,
               offerId: "offer/a",
               offerNativeId: "a",
               provider: "openrouter",
@@ -358,6 +488,29 @@ describe("diff engine", () => {
     expect(diff.scoreChanges[0]?.from).toBe(40);
     expect(diff.scoreChanges[0]?.to).toBe(42);
     expect(diff.allowanceChanges[0]?.to).toBe(25);
+  });
+
+  test("diff placements are per (model, variant): a variant swap is an addition plus a removal", () => {
+    const previous = baseRecommendations();
+    previous.categories[0]!.ranked[0]!.scoreVariant = "Low";
+    const current: Recommendations = JSON.parse(JSON.stringify(previous));
+    current.categories[0]!.ranked[0]!.scoreVariant = "Max";
+    current.categories[0]!.ranked[0]!.score = 55;
+    const diff = diffReports(
+      {
+        categories: current.categories,
+        frontier: current.frontier,
+        thresholds: current.thresholds,
+        sources: [],
+      },
+      previous,
+      2,
+    );
+    expect(diff.rankingMoves).toHaveLength(0);
+    expect(diff.additions[0]?.modelId).toBe("acme/a");
+    expect(diff.additions[0]?.scoreVariant).toBe("Max");
+    expect(diff.removals[0]?.modelId).toBe("acme/a");
+    expect(diff.removals[0]?.scoreVariant).toBe("Low");
   });
 
   test("a first run reports no previous recommendations", () => {
