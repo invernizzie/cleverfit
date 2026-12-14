@@ -533,16 +533,12 @@ function methodologySection(input: MarkdownInput): string[] {
   lines.push(
     `- Within a category, eligible candidates from every funding class are pooled and ranked together: funding order first (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category selection strategy, then model id, reasoning variant, and offer id. One ranked entry per (model, reasoning variant) at the shared offer price, using its representative offer by funding order and price; each reasoning variant is ranked as its own entry. Batch offers are never category representatives: the representative is the best non-batch offer, and a (model, reasoning variant) with only batch offers has no ranked or near-miss entry. Tie-breaks are deterministic.${
       optedOutNames.length > 0
-        ? ` Categories that opt out of funding ranking (${optedOutList}) instead rank by the category selection strategy first — for best_score and best_score_under_ceiling, score descending, then effective blended price, then speed — then model id, reasoning variant, and offer id; funding class is not a ranking key there, their representative offer is the lowest effective price, and their near misses sort by score, then price, then speed.`
+        ? ` Categories that opt out of funding ranking (${optedOutList}) instead rank by the category selection strategy first — for best_score and best_score_under_ceiling, score descending, then effective blended price, then speed — then model id, reasoning variant, and offer id; funding class is not a ranking key there and their representative offer is the lowest effective price.`
         : ""
     }`,
   );
   lines.push(
-    `- Models failing exactly one criterion are listed as near misses (one criterion short), with the failing dimension; a (model, reasoning variant) entry already ranked is not repeated there.${
-      optedOutNames.length > 0
-        ? " Near misses in opted-out categories sort by score, then effective price, then speed instead of funding order."
-        : ""
-    }`,
+    "- Models failing exactly one criterion are listed as near misses (one criterion short), ordered by relative shortfall on the failing dimension — score, price, speed, or context — closest first; misses with a missing value, an unavailable price, or a binary (feature/constraint) failure follow numeric misses, with score descending, then effective price, then speed as tie-breaks; a (model, reasoning variant) entry already ranked is not repeated there, with the failing dimension named.",
   );
   lines.push(
     "- The same snapshots and configuration produce the same recommendations and ordering; only timestamps and output paths change.",

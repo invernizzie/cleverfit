@@ -706,18 +706,19 @@ describe("pinned frontier model", () => {
       "acme/free-top",
       "acme/sub-high",
     ]);
-    // Near misses are score-first under the opt-out: the pinned frontier
-    // itself (62, failing only the price ceiling) leads, then the two
-    // below-floor models by score.
+    // Near misses are closeness-ranked by relative shortfall: the 37-point
+    // model is 7.5% below the floor and leads, then the 36-point model at
+    // 10% below. The pinned frontier itself (62, failing only the price
+    // ceiling by several hundred percent) comes last.
     expect(almost?.alternatives.map((item) => item.entry.modelId)).toEqual([
-      NEON,
       "acme/sub-low",
       "acme/free-below",
+      NEON,
     ]);
-    expect(almost?.alternatives[0]?.failingDimension).toBe("price");
-    expect(
-      almost?.alternatives.find((item) => item.entry.modelId === "acme/sub-low")?.failingDimension,
-    ).toBe("score");
+    expect(almost?.alternatives[0]?.failingDimension).toBe("score");
+    expect(almost?.alternatives.find((item) => item.entry.modelId === NEON)?.failingDimension).toBe(
+      "price",
+    );
   });
 
   test("null restores automatic highest-scored anchoring", () => {
@@ -1001,7 +1002,7 @@ describe("mixed funding-class ranking", () => {
     expect(enabled.categories[0]?.ranked[0]?.fundingClass).toBe("subscription");
   });
 
-  test("disabled: near misses sort score-first; enabled keeps funding order", () => {
+  test("near misses are closeness-ranked the same way in both ranking modes", () => {
     const nearMissConfig = (rankByFunding: boolean) =>
       testConfig((value) => {
         value.categories = [
@@ -1050,19 +1051,442 @@ describe("mixed funding-class ranking", () => {
         score("acme/payg-highfail", 90, 60),
       ],
     );
-    const disabledConfig = nearMissConfig(false);
-    const disabled = evaluateCategories(disabledConfig, fixture, profileFor(disabledConfig));
-    expect(disabled.categories[0]?.alternatives.map((item) => item.entry.modelId)).toEqual([
-      "acme/payg-highfail",
-      "acme/free-low",
+    // Closeness wins over both funding order and raw score: the free
+    // model's score miss is (30-20)/30 = 33% below its floor, while the
+    // payg model's price miss is about 111% over the ceiling, so the free
+    // model leads in both modes despite scoring far lower.
+    for (const rankByFunding of [false, true]) {
+      const config = nearMissConfig(rankByFunding);
+      const result = evaluateCategories(config, fixture, profileFor(config));
+      expect(result.categories[0]?.alternatives.map((item) => item.entry.modelId)).toEqual([
+        "acme/free-low",
+        "acme/payg-highfail",
+      ]);
+      expect(result.categories[0]?.alternatives[0]?.failingDimension).toBe("score");
+    }
+  });
+
+  test("near misses order by relative shortfall per dimension, cross-dimension both ways (both modes)", () => {
+    const configFor = (rankByFunding: boolean) =>
+      testConfig((value) => {
+        value.categories = [
+          {
+            id: "mixed",
+            name: "Mixed",
+            intendedUse: "test",
+            funding: ["free", "payg"],
+            rankByFunding,
+            selection: "best_score_under_ceiling",
+            maxResults: 10,
+            minScore: 40,
+            minSpeed: 40,
+            minContext: null,
+            minRateLimitRpm: null,
+            features: [],
+            excludeTraining: false,
+            requireZdr: false,
+            deniedRegions: [],
+            scoreDelta: null,
+            scoreFraction: null,
+            costCeiling: { kind: "absolute", usdPer1mBlended: 0.5, ratio: null },
+          },
+        ];
+        value.calibration.examples = {};
+      });
+    const fixture = catalog(
+      [
+        model("acme/ranked", "Ranked"),
+        model("acme/speed-closest", "Speed Closest"),
+        model("acme/score-near", "Score Near"),
+        model("acme/price-near", "Price Near"),
+        model("acme/speed-far", "Speed Far"),
+        model("acme/score-far", "Score Far"),
+      ],
+      [
+        offer("payg/ranked", "acme/ranked", { price: flatPrice(1) }),
+        offer("payg/speed-closest", "acme/speed-closest", { price: flatPrice(1) }),
+        offer("payg/score-near", "acme/score-near", { price: flatPrice(1) }),
+        offer("payg/price-near", "acme/price-near", { price: flatPrice(5.69) }),
+        offer("payg/speed-far", "acme/speed-far", { price: flatPrice(1) }),
+        offer("payg/score-far", "acme/score-far", { price: flatPrice(1) }),
+      ],
+      [
+        score("acme/ranked", 60, 60),
+        score("acme/speed-closest", 60, 38),
+        score("acme/score-near", 36, 60),
+        score("acme/price-near", 60, 60),
+        score("acme/speed-far", 60, 20),
+        score("acme/score-far", 20, 60),
+      ],
+    );
+    // Relative shortfalls: speed 5% < score 10% < price ~20% < speed/score
+    // 50% (tie broken by score desc). A small score miss beats a larger
+    // price miss, and a smaller price miss beats a larger score miss.
+    for (const rankByFunding of [true, false]) {
+      const config = configFor(rankByFunding);
+      const result = evaluateCategories(config, fixture, profileFor(config));
+      const alternatives = result.categories[0]?.alternatives ?? [];
+      expect(alternatives.map((item) => item.entry.modelId)).toEqual([
+        "acme/speed-closest",
+        "acme/score-near",
+        "acme/price-near",
+        "acme/speed-far",
+        "acme/score-far",
+      ]);
+      expect(alternatives.map((item) => item.failingDimension)).toEqual([
+        "speed",
+        "score",
+        "price",
+        "speed",
+        "score",
+      ]);
+      expect(result.categories[0]?.ranked.map((entry) => entry.modelId)).toEqual(["acme/ranked"]);
+    }
+  });
+
+  test("near misses: context shortfall is relative, and unknown context sorts last", () => {
+    const configFor = (rankByFunding: boolean) =>
+      testConfig((value) => {
+        value.categories = [
+          {
+            id: "mixed",
+            name: "Mixed",
+            intendedUse: "test",
+            funding: ["payg"],
+            rankByFunding,
+            selection: "best_score_under_ceiling",
+            maxResults: 10,
+            minScore: 40,
+            minSpeed: 40,
+            minContext: 120000,
+            minRateLimitRpm: null,
+            features: [],
+            excludeTraining: false,
+            requireZdr: false,
+            deniedRegions: [],
+            scoreDelta: null,
+            scoreFraction: null,
+            costCeiling: { kind: "absolute", usdPer1mBlended: 0.5, ratio: null },
+          },
+        ];
+        value.calibration.examples = {};
+      });
+    const fixture = catalog(
+      [
+        model("acme/ranked", "Ranked"),
+        model("acme/context-near", "Context Near", { contextWindow: 110000 }),
+        model("acme/score-miss", "Score Miss"),
+        model("acme/context-far", "Context Far", { contextWindow: 60000 }),
+        model("acme/context-unknown", "Context Unknown", { contextWindow: null }),
+      ],
+      [
+        offer("payg/ranked", "acme/ranked", { price: flatPrice(1) }),
+        offer("payg/context-near", "acme/context-near", { price: flatPrice(1) }),
+        offer("payg/score-miss", "acme/score-miss", { price: flatPrice(1) }),
+        offer("payg/context-far", "acme/context-far", { price: flatPrice(1) }),
+        offer("payg/context-unknown", "acme/context-unknown", { price: flatPrice(1) }),
+      ],
+      [
+        score("acme/ranked", 60, 60),
+        score("acme/context-near", 60, 60),
+        score("acme/score-miss", 36, 60),
+        score("acme/context-far", 60, 60),
+        score("acme/context-unknown", 60, 60),
+      ],
+    );
+    for (const rankByFunding of [true, false]) {
+      const config = configFor(rankByFunding);
+      const result = evaluateCategories(config, fixture, profileFor(config));
+      const alternatives = result.categories[0]?.alternatives ?? [];
+      expect(alternatives.map((item) => item.entry.modelId)).toEqual([
+        "acme/context-near",
+        "acme/score-miss",
+        "acme/context-far",
+        "acme/context-unknown",
+      ]);
+      expect(alternatives.map((item) => item.failingDimension)).toEqual([
+        "context",
+        "score",
+        "context",
+        "context",
+      ]);
+    }
+  });
+
+  test("near misses: missing values and binary failures sort after every numeric miss", () => {
+    const configFor = (rankByFunding: boolean) =>
+      testConfig((value) => {
+        value.categories = [
+          {
+            id: "mixed",
+            name: "Mixed",
+            intendedUse: "test",
+            funding: ["free", "subscription", "payg"],
+            rankByFunding,
+            selection: "best_score_under_ceiling",
+            maxResults: 10,
+            minScore: 40,
+            minSpeed: 40,
+            minContext: null,
+            minRateLimitRpm: null,
+            features: ["tools"],
+            excludeTraining: true,
+            requireZdr: false,
+            deniedRegions: [],
+            scoreDelta: null,
+            scoreFraction: null,
+            costCeiling: { kind: "absolute", usdPer1mBlended: 0.5, ratio: null },
+          },
+        ];
+        value.calibration.examples = {};
+      });
+    const fixture = catalog(
+      [
+        model("acme/ranked", "Ranked"),
+        model("acme/numeric-near", "Numeric Near"),
+        model("acme/a-constraints", "A Constraints"),
+        model("acme/b-features", "B Features", { capabilities: { tools: false } }),
+        model("acme/price-unavailable", "Price Unavailable"),
+        model("acme/unscored", "Unscored"),
+      ],
+      [
+        offer("payg/ranked", "acme/ranked", { price: flatPrice(1) }),
+        offer("payg/numeric-near", "acme/numeric-near", { price: flatPrice(1) }),
+        offer("payg/a-constraints", "acme/a-constraints", {
+          price: flatPrice(1),
+          constraints: { training: true },
+        }),
+        offer("payg/b-features", "acme/b-features", { price: flatPrice(1) }),
+        // No allowance: the subscription effective price is unavailable.
+        offer("go/price-unavailable", "acme/price-unavailable", {
+          provider: "opencode-go",
+          fundingClass: "subscription",
+          fundingSourceId: "go",
+          price: flatPrice(1),
+          allowance: null,
+        }),
+        offer("free/unscored", "acme/unscored", {
+          provider: "opencode",
+          fundingClass: "free",
+          fundingSourceId: "free",
+          price: freePrice,
+        }),
+      ],
+      [
+        score("acme/ranked", 60, 60),
+        score("acme/numeric-near", 38, 60),
+        score("acme/a-constraints", 60, 60),
+        score("acme/b-features", 60, 60),
+        score("acme/price-unavailable", 60, 60),
+      ],
+    );
+    for (const rankByFunding of [true, false]) {
+      const config = configFor(rankByFunding);
+      const result = evaluateCategories(config, fixture, profileFor(config));
+      const alternatives = result.categories[0]?.alternatives ?? [];
+      // Only numeric-near has a measurable shortfall. The rest follow in
+      // tie-break order: equal score/price/speed breaks a-constraints
+      // before b-features by model id, the unavailable price sorts after
+      // priced survivors at the same score, and the unscored model is last.
+      expect(alternatives.map((item) => item.entry.modelId)).toEqual([
+        "acme/numeric-near",
+        "acme/a-constraints",
+        "acme/b-features",
+        "acme/price-unavailable",
+        "acme/unscored",
+      ]);
+      expect(alternatives.map((item) => item.failingDimension)).toEqual([
+        "score",
+        "constraints",
+        "features",
+        "price",
+        "score",
+      ]);
+    }
+  });
+
+  test("near misses: equal distances break by score, then price, then speed, then ids", () => {
+    const tieConfig = (rankByFunding: boolean) =>
+      testConfig((value) => {
+        value.categories = [
+          {
+            id: "mixed",
+            name: "Mixed",
+            intendedUse: "test",
+            funding: ["payg"],
+            rankByFunding,
+            selection: "best_score",
+            maxResults: 10,
+            minScore: 40,
+            minSpeed: 0,
+            minContext: null,
+            minRateLimitRpm: null,
+            features: [],
+            excludeTraining: false,
+            requireZdr: false,
+            deniedRegions: [],
+            scoreDelta: null,
+            scoreFraction: null,
+            costCeiling: null,
+          },
+        ];
+        value.calibration.examples = {};
+      });
+    const sameDimension = catalog(
+      [
+        model("acme/ranked", "Ranked"),
+        model("acme/a-cheap", "A Cheap"),
+        model("acme/b-fast", "B Fast"),
+        model("acme/c-slow", "C Slow"),
+        model("acme/d-slow", "D Slow"),
+      ],
+      [
+        offer("payg/ranked", "acme/ranked", { price: flatPrice(1) }),
+        offer("payg/a-cheap", "acme/a-cheap", { price: flatPrice(1) }),
+        offer("payg/b-fast", "acme/b-fast", { price: flatPrice(2) }),
+        offer("payg/c-slow", "acme/c-slow", { price: flatPrice(2) }),
+        offer("payg/d-slow", "acme/d-slow", { price: flatPrice(2) }),
+      ],
+      [
+        score("acme/ranked", 60, 60),
+        score("acme/a-cheap", 36, 10),
+        score("acme/b-fast", 36, 100),
+        score("acme/c-slow", 36, 50),
+        score("acme/d-slow", 36, 50),
+      ],
+    );
+    for (const rankByFunding of [true, false]) {
+      const config = tieConfig(rankByFunding);
+      const result = evaluateCategories(config, sameDimension, profileFor(config));
+      expect(result.categories[0]?.alternatives.map((item) => item.entry.modelId)).toEqual([
+        "acme/a-cheap",
+        "acme/b-fast",
+        "acme/c-slow",
+        "acme/d-slow",
+      ]);
+    }
+
+    const crossDimension = catalog(
+      [
+        model("acme/ranked", "Ranked"),
+        model("acme/score-miss", "Score Miss"),
+        model("acme/speed-miss", "Speed Miss"),
+      ],
+      [
+        offer("payg/ranked", "acme/ranked", { price: flatPrice(1) }),
+        offer("payg/score-miss", "acme/score-miss", { price: flatPrice(1) }),
+        offer("payg/speed-miss", "acme/speed-miss", { price: flatPrice(1) }),
+      ],
+      [
+        score("acme/ranked", 60, 60),
+        score("acme/score-miss", 36, 60),
+        score("acme/speed-miss", 90, 36),
+      ],
+    );
+    const crossConfig = testConfig((value) => {
+      value.categories = [
+        {
+          id: "mixed",
+          name: "Mixed",
+          intendedUse: "test",
+          funding: ["payg"],
+          rankByFunding: false,
+          selection: "best_score_under_ceiling",
+          maxResults: 10,
+          minScore: 40,
+          minSpeed: 40,
+          minContext: null,
+          minRateLimitRpm: null,
+          features: [],
+          excludeTraining: false,
+          requireZdr: false,
+          deniedRegions: [],
+          scoreDelta: null,
+          scoreFraction: null,
+          costCeiling: { kind: "absolute", usdPer1mBlended: 0.5, ratio: null },
+        },
+      ];
+      value.calibration.examples = {};
+    });
+    const cross = evaluateCategories(crossConfig, crossDimension, profileFor(crossConfig));
+    // Both misses are exactly 10% short; the higher score wins the tie.
+    expect(cross.categories[0]?.alternatives.map((item) => item.entry.modelId)).toEqual([
+      "acme/speed-miss",
+      "acme/score-miss",
     ]);
-    expect(disabled.categories[0]?.alternatives[0]?.failingDimension).toBe("price");
-    const enabledConfig = nearMissConfig(true);
-    const enabled = evaluateCategories(enabledConfig, fixture, profileFor(enabledConfig));
-    expect(enabled.categories[0]?.alternatives.map((item) => item.entry.modelId)).toEqual([
-      "acme/free-low",
-      "acme/payg-highfail",
+    expect(cross.categories[0]?.alternatives.map((item) => item.failingDimension)).toEqual([
+      "speed",
+      "score",
     ]);
+  });
+
+  test("near misses: the cap keeps the five closest and exclusions are unchanged", () => {
+    const configFor = (rankByFunding: boolean) =>
+      testConfig((value) => {
+        value.categories = [
+          {
+            id: "mixed",
+            name: "Mixed",
+            intendedUse: "test",
+            funding: ["payg"],
+            rankByFunding,
+            selection: "best_score",
+            maxResults: 10,
+            minScore: 40,
+            minSpeed: 0,
+            minContext: null,
+            minRateLimitRpm: null,
+            features: [],
+            excludeTraining: false,
+            requireZdr: false,
+            deniedRegions: [],
+            scoreDelta: null,
+            scoreFraction: null,
+            costCeiling: null,
+          },
+        ];
+        value.calibration.examples = {};
+      });
+    const nearScores = [39, 38, 36, 32, 28, 20];
+    const fixture = catalog(
+      [
+        model("acme/ranked", "Ranked"),
+        ...nearScores.map((value) => model(`acme/s${value}`, `S${value}`)),
+      ],
+      [
+        offer("payg/ranked", "acme/ranked", { price: flatPrice(1) }),
+        ...nearScores.map((value) =>
+          offer(`payg/s${value}`, `acme/s${value}`, { price: flatPrice(1) }),
+        ),
+      ],
+      [
+        score("acme/ranked", 60, 60),
+        ...nearScores.map((value) => score(`acme/s${value}`, value, 60)),
+      ],
+    );
+    for (const rankByFunding of [true, false]) {
+      const config = configFor(rankByFunding);
+      const result = evaluateCategories(config, fixture, profileFor(config));
+      const category = result.categories[0];
+      expect(category?.alternatives.map((item) => item.entry.modelId)).toEqual([
+        "acme/s39",
+        "acme/s38",
+        "acme/s36",
+        "acme/s32",
+        "acme/s28",
+      ]);
+      expect(category?.alternatives).toHaveLength(5);
+      // The farthest miss is capped out of near misses but remains excluded.
+      expect(category?.excludedCount).toBe(6);
+      expect(
+        category?.exclusions.some(
+          (exclusion) =>
+            exclusion.modelId === "acme/s20" &&
+            exclusion.reason.includes("below the category floor"),
+        ),
+      ).toBe(true);
+      expect(category?.ranked.map((entry) => entry.modelId)).toEqual(["acme/ranked"]);
+    }
   });
 
   test("disabled: an unscored free model sorts after a scored payg model (enabled keeps funding first)", () => {

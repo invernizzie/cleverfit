@@ -284,6 +284,8 @@ describe("report output", () => {
     expect(methodology).toContain("Almost-frontier");
     expect(methodology).toContain("not a ranking key");
     expect(methodology).toContain("never");
+    expect(methodology).toContain("relative shortfall");
+    expect(methodology).toContain("closest first");
     const data = readRecommendations(result.recommendationsPath as string) as Recommendations;
     expect(data.schemaVersion).toBe(1);
     expect(

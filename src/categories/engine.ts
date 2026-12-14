@@ -642,6 +642,50 @@ function compareCandidates(a: Candidate, b: Candidate, selection: string): numbe
   );
 }
 
+/**
+ * Relative shortfall on a near-miss candidate's one failing dimension, for
+ * closeness ranking: score (floor - score) / floor, price
+ * (price - ceiling) / ceiling, speed (floor - speed) / floor, context
+ * (minimum - actual) / minimum. Returns null when the shortfall is not
+ * measurable — a missing score/speed/context value, an unavailable price,
+ * a non-positive floor/ceiling, or a binary failure (features,
+ * constraints) — which sorts after every numeric miss.
+ */
+function nearMissDistance(
+  candidate: Candidate,
+  failure: Failure,
+  thresholds: CategoryThresholds,
+): number | null {
+  const finite = (value: number): number | null => (Number.isFinite(value) ? value : null);
+  switch (failure.dimension) {
+    case "score": {
+      const floor = thresholds.minScore;
+      const score = candidate.score.score;
+      if (floor === null || floor <= 0 || score === null) return null;
+      return finite((floor - score) / floor);
+    }
+    case "price": {
+      const ceiling = thresholds.resolvedCeilingUsd;
+      if (!candidate.price.available || ceiling === null || ceiling <= 0) return null;
+      return finite((candidate.price.effective.blended - ceiling) / ceiling);
+    }
+    case "speed": {
+      const floor = thresholds.minSpeed;
+      const speed = candidate.score.speed;
+      if (floor === null || floor <= 0 || speed === null) return null;
+      return finite((floor - speed) / floor);
+    }
+    case "context": {
+      const minimum = thresholds.minContext;
+      const actual = candidate.model.contextWindow;
+      if (minimum === null || minimum <= 0 || actual === null || actual === undefined) return null;
+      return finite((minimum - actual) / minimum);
+    }
+    default:
+      return null;
+  }
+}
+
 function constraintsFor(offer: CatalogOffer): string[] {
   const result: string[] = [];
   if (offer.constraints.training === true) result.push("trains on request data");
@@ -904,28 +948,24 @@ export function evaluateCategories(
     }
     const alternatives: CategoryAlternative[] = [...nearMissByModelVariant.values()]
       .sort((a, b) => {
+        // Closeness first, in every category and both ranking modes:
+        // smallest relative shortfall on the failing dimension wins, and
+        // misses with no measurable shortfall (missing value, unavailable
+        // price, binary failure) follow all numeric misses.
+        const aDistance = nearMissDistance(a.candidate, a.failure, thresholds);
+        const bDistance = nearMissDistance(b.candidate, b.failure, thresholds);
+        if (aDistance !== null && bDistance !== null) {
+          if (aDistance !== bDistance) return aDistance - bDistance;
+        } else if (aDistance !== bDistance) {
+          return aDistance === null ? 1 : -1;
+        }
         const aScore = a.candidate.score.score ?? Number.NEGATIVE_INFINITY;
         const bScore = b.candidate.score.score ?? Number.NEGATIVE_INFINITY;
-        const aSpeed = a.candidate.score.speed ?? Number.NEGATIVE_INFINITY;
-        const bSpeed = b.candidate.score.speed ?? Number.NEGATIVE_INFINITY;
-        if (category.rankByFunding === false) {
-          // Opted out: near misses are score-first, like the ranked list.
-          if (aScore !== bScore) return bScore - aScore;
-          const priceDelta = comparePriceValues(effectiveOf(a.candidate), effectiveOf(b.candidate));
-          if (priceDelta !== 0) return priceDelta;
-          if (aSpeed !== bSpeed) return bSpeed - aSpeed;
-          return (
-            compareStrings(a.candidate.model.id, b.candidate.model.id) ||
-            compareStrings(a.candidate.score.variant ?? "", b.candidate.score.variant ?? "")
-          );
-        }
-        const fundingDelta =
-          fundingIndexOf(category, a.candidate.fundingClass) -
-          fundingIndexOf(category, b.candidate.fundingClass);
-        if (fundingDelta !== 0) return fundingDelta;
+        if (aScore !== bScore) return bScore - aScore;
         const priceDelta = comparePriceValues(effectiveOf(a.candidate), effectiveOf(b.candidate));
         if (priceDelta !== 0) return priceDelta;
-        if (aScore !== bScore) return bScore - aScore;
+        const aSpeed = a.candidate.score.speed ?? Number.NEGATIVE_INFINITY;
+        const bSpeed = b.candidate.score.speed ?? Number.NEGATIVE_INFINITY;
         if (aSpeed !== bSpeed) return bSpeed - aSpeed;
         return (
           compareStrings(a.candidate.model.id, b.candidate.model.id) ||

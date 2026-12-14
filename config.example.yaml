@@ -124,8 +124,8 @@ workloads:
 # offer is chosen by funding order then price. Set it to false to make funding
 # classes an eligibility allow-list only: the selection strategy is primary
 # (for best_score/best_score_under_ceiling: score, then price, then speed),
-# the representative offer is the lowest effective price, and near misses
-# sort score-first. Batch offers are never category representatives.
+# the representative offer is the lowest effective price. Batch offers are
+# never category representatives.
 categories:
   - id: free
     name: Free

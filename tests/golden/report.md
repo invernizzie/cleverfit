@@ -76,10 +76,10 @@ Evidence:
 - Offer opencode-go go-model (catalog opencode-go/go-model/go), source adapter opencode-go, fetched 2026-01-02.
 
 Near misses (one criterion short):
+- **payg**: Acme: OpenRouter Only — score 35.00, $0.0877/1M effective blended; failed score: score 35.00 is below the category floor 40.00.
 - **free**: Free Model — score 20.00, $0.0000/1M effective blended; failed score: score 20.00 is below the category floor 40.00.
 - **subscription**: Go Free — score unscored, $0.0000/1M effective blended, 0.0% exclusive-use allowance; failed score: no artificial\_analysis\_intelligence\_index score; category floor is 40.00.
 - **subscription**: Tier Model — score unscored, $0.0115/1M effective blended, 11.5% exclusive-use allowance; failed score: no artificial\_analysis\_intelligence\_index score; category floor is 40.00.
-- **payg**: Acme: OpenRouter Only — score 35.00, $0.0877/1M effective blended; failed score: score 35.00 is below the category floor 40.00.
 
 > Subscription accounting: plan outlay $10.00/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and is not summed into a portfolio.
 
@@ -109,8 +109,8 @@ Evidence:
 - Offer opencode-go go-model (catalog opencode-go/go-model/go), source adapter opencode-go, fetched 2026-01-02.
 
 Near misses (one criterion short):
-- **payg**: Acme: OpenRouter Only — score 35.00, $0.0877/1M effective blended; failed price: effective blended $0.0877/1M is above the ceiling $0.0037/1M.
 - **free**: Free Model — score 20.00, $0.0000/1M effective blended; failed score: score 20.00 is below the category floor 26.55.
+- **payg**: Acme: OpenRouter Only — score 35.00, $0.0877/1M effective blended; failed price: effective blended $0.0877/1M is above the ceiling $0.0037/1M.
 - **subscription**: Go Free — score unscored, $0.0000/1M effective blended, 0.0% exclusive-use allowance; failed score: no artificial\_analysis\_intelligence\_index score; category floor is 26.55.
 
 > Subscription accounting: plan outlay $10.00/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and is not summed into a portfolio.
@@ -241,8 +241,8 @@ Pricing:
 
 Ranking:
 
-- Within a category, eligible candidates from every funding class are pooled and ranked together: funding order first (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category selection strategy, then model id, reasoning variant, and offer id. One ranked entry per (model, reasoning variant) at the shared offer price, using its representative offer by funding order and price; each reasoning variant is ranked as its own entry. Batch offers are never category representatives: the representative is the best non-batch offer, and a (model, reasoning variant) with only batch offers has no ranked or near-miss entry. Tie-breaks are deterministic. Categories that opt out of funding ranking (Almost-frontier) instead rank by the category selection strategy first — for best_score and best_score_under_ceiling, score descending, then effective blended price, then speed — then model id, reasoning variant, and offer id; funding class is not a ranking key there, their representative offer is the lowest effective price, and their near misses sort by score, then price, then speed.
-- Models failing exactly one criterion are listed as near misses (one criterion short), with the failing dimension; a (model, reasoning variant) entry already ranked is not repeated there. Near misses in opted-out categories sort by score, then effective price, then speed instead of funding order.
+- Within a category, eligible candidates from every funding class are pooled and ranked together: funding order first (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category selection strategy, then model id, reasoning variant, and offer id. One ranked entry per (model, reasoning variant) at the shared offer price, using its representative offer by funding order and price; each reasoning variant is ranked as its own entry. Batch offers are never category representatives: the representative is the best non-batch offer, and a (model, reasoning variant) with only batch offers has no ranked or near-miss entry. Tie-breaks are deterministic. Categories that opt out of funding ranking (Almost-frontier) instead rank by the category selection strategy first — for best_score and best_score_under_ceiling, score descending, then effective blended price, then speed — then model id, reasoning variant, and offer id; funding class is not a ranking key there and their representative offer is the lowest effective price.
+- Models failing exactly one criterion are listed as near misses (one criterion short), ordered by relative shortfall on the failing dimension — score, price, speed, or context — closest first; misses with a missing value, an unavailable price, or a binary (feature/constraint) failure follow numeric misses, with score descending, then effective price, then speed as tie-breaks; a (model, reasoning variant) entry already ranked is not repeated there, with the failing dimension named.
 - The same snapshots and configuration produce the same recommendations and ordering; only timestamps and output paths change.
 
 Data:
