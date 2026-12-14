@@ -130,6 +130,15 @@ describe("report output", () => {
     expect(data.frontier).toBeNull();
   });
 
+  test("report has no selected-class or other-class alternatives wording", async () => {
+    const result = await buildFixtureReport();
+    const markdown = readFileSync(result.reportPath, "utf8");
+    expect(markdown).not.toContain("Selected class");
+    expect(markdown).not.toContain("Alternatives from other funding classes");
+    const data = readRecommendations(result.recommendationsPath as string) as Recommendations;
+    expect(data.categories.every((category) => !("selectedFundingClass" in category))).toBe(true);
+  });
+
   test("secrets never appear in reports or JSON", async () => {
     const config = testConfig();
     const result = await buildFixtureReport(config);
@@ -183,7 +192,6 @@ describe("diff engine", () => {
             resolvedCeilingUsd: 0.5,
             maxResults: 10,
           },
-          selectedFundingClass: "payg",
           ranked: [
             {
               rank: 1,

@@ -403,8 +403,9 @@ export interface CategoryEntry {
 }
 
 export interface CategoryAlternative {
-  fundingClass: FundingType;
   entry: CategoryEntry;
+  failingDimension: string;
+  detail: string;
 }
 
 export interface CategoryExclusion {
@@ -433,7 +434,6 @@ export interface CategoryResult {
   fundingOrder: FundingType[];
   selection: string;
   thresholds: CategoryThresholds;
-  selectedFundingClass: FundingType | null;
   ranked: CategoryEntry[];
   qualifyingCount: number;
   alternatives: CategoryAlternative[];

@@ -34,8 +34,8 @@ describe("configuration contract", () => {
     expect(config.catalog.scoreName).toBe("artificial_analysis_intelligence_index");
     expect(config.catalog.frontierModel).toBe("google/gemini-4-neon");
     const almost = config.categories.find((category) => category.id === "almost-frontier");
-    expect(almost?.scoreDelta).toBe(35);
-    expect(almost?.scoreFraction).toBe(0.43);
+    expect(almost?.scoreDelta).toBe(25);
+    expect(almost?.scoreFraction).toBe(0.59);
     expect(almost?.minSpeed).toBe(30);
     expect(almost?.costCeiling).toEqual({
       kind: "fraction_of_frontier",

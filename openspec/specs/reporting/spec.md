@@ -39,7 +39,7 @@ The diff SHALL include new and removed models, price changes above a configurabl
 
 ### Requirement: Subscription cost presentation
 
-For every subscription recommendation the report SHALL show the plan outlay, the allocated effective rate, the exclusive-use allowance consumption, and a shared-allowance warning. It SHALL NOT present an allocated rate as an incremental bill or sum alternative recommendations into one portfolio total.
+For every subscription recommendation the report SHALL show the plan outlay, the allocated effective rate, the exclusive-use allowance consumption, and a shared-allowance warning. It SHALL NOT present an allocated rate as an incremental bill or sum category picks into one portfolio total.
 
 #### Scenario: Go plan recommendation
 

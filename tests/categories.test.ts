@@ -95,16 +95,14 @@ describe("category engine with the fixture catalog", () => {
       "almost-frontier",
     ]);
     const free = result.categories[0];
-    expect(free?.selectedFundingClass).toBe("free");
     expect(free?.ranked[0]?.modelId).toBe("acme/free-model");
     const workhorse = result.categories[1];
     expect(workhorse?.ranked[0]?.modelId).toBe("acme/go-model");
     expect(workhorse?.thresholds.minScore).toBe(40);
     const almost = result.categories[2];
-    // Automatic frontier 45: floor = max(45 - 35, 45 * 0.43) = 19.35, so the free model qualifies first.
-    expect(almost?.selectedFundingClass).toBe("free");
-    expect(almost?.ranked[0]?.modelId).toBe("acme/free-model");
-    expect(almost?.thresholds.minScore).toBeCloseTo(19.35, 8);
+    // Automatic frontier 45: floor = max(45 - 25, 45 * 0.59) = 26.55.
+    expect(almost?.ranked[0]?.modelId).toBe("acme/go-model");
+    expect(almost?.thresholds.minScore).toBeCloseTo(26.55, 8);
   });
 
   test("the frontier scope excludes reference-only models", async () => {
@@ -146,20 +144,17 @@ describe("category engine with the fixture catalog", () => {
     const { catalog: fixture } = await buildFixtureCatalog(config);
     const result = evaluateCategories(config, fixture, profileFor(config));
     const workhorse = result.categories[1];
-    expect(workhorse?.selectedFundingClass).toBe("free");
     expect(workhorse?.ranked[0]?.modelId).toBe("acme/free-model");
-    expect(
-      workhorse?.alternatives.some((alternative) => alternative.fundingClass === "subscription"),
-    ).toBe(true);
+    expect(workhorse?.ranked.some((entry) => entry.modelId === "acme/go-model")).toBe(true);
   });
 
-  test("when no free candidate qualifies the subscription class is considered next", async () => {
+  test("when no free candidate qualifies the subscription candidate ranks first", async () => {
     const config = testConfig();
     const { catalog: fixture } = await buildFixtureCatalog(config);
     const result = evaluateCategories(config, fixture, profileFor(config));
     const workhorse = result.categories[1];
-    expect(workhorse?.selectedFundingClass).toBe("subscription");
     expect(workhorse?.ranked[0]?.modelId).toBe("acme/go-model");
+    expect(workhorse?.ranked[0]?.fundingClass).toBe("subscription");
   });
 
   test("the workhorse floor is the median of scored fundable paid offers", async () => {
@@ -180,16 +175,10 @@ describe("category engine with the fixture catalog", () => {
     const workhorse = result.categories[1]?.ranked.some(
       (entry) => entry.modelId === "acme/go-model",
     );
-    const almost = result.categories[2]?.ranked.some(
-      (entry) => entry.modelId === "acme/free-model",
-    );
-    const almostAlternative = result.categories[2]?.alternatives.some(
-      (alternative) => alternative.entry.modelId === "acme/go-model",
-    );
+    const almost = result.categories[2]?.ranked.some((entry) => entry.modelId === "acme/go-model");
     expect(free).toBe(true);
     expect(workhorse).toBe(true);
     expect(almost).toBe(true);
-    expect(almostAlternative).toBe(true);
   });
 
   test("calibration shows the expected placements", async () => {
@@ -455,7 +444,7 @@ describe("category ordering and tie-breaks", () => {
     expect(result.categories[0]?.thresholds.resolvedCeilingUsd).toBeCloseTo(0.5, 6);
   });
 
-  test("eligibility failures move to the next funding class and record reasons", () => {
+  test("eligibility failures are recorded while pooled eligible candidates rank", () => {
     const config = testConfig((value) => {
       value.categories = [
         {
@@ -542,7 +531,6 @@ describe("category ordering and tie-breaks", () => {
     );
     const result = evaluateCategories(config, fixture, profileFor(config));
     const workhorse = result.categories[0];
-    expect(workhorse?.selectedFundingClass).toBe("subscription");
     expect(workhorse?.ranked[0]?.modelId).toBe("acme/go");
     expect(workhorse?.excludedCount).toBeGreaterThan(0);
     expect(workhorse?.exclusions.some((exclusion) => exclusion.reason.includes("context"))).toBe(
@@ -632,8 +620,8 @@ describe("pinned frontier model", () => {
     expect(result.frontier?.notes.join("\n")).toContain(`pinned to ${NEON}`);
     expect(result.frontier?.notes.join("\n")).not.toContain("highest-scored");
     const almost = result.categories.find((category) => category.id === "almost-frontier");
-    // max(62 - 35, 62 * 0.43) = 27; 1.00 * 0.12 = 0.12.
-    expect(almost?.thresholds.minScore).toBeCloseTo(27, 8);
+    // max(62 - 25, 62 * 0.59) = 37; 1.00 * 0.12 = 0.12.
+    expect(almost?.thresholds.minScore).toBeCloseTo(37, 8);
     expect(almost?.thresholds.resolvedCeilingUsd).toBeCloseTo(0.12, 6);
     expect(almost?.ranked.map((entry) => entry.modelId)).toEqual(["acme/near"]);
     expect(almost?.qualifyingCount).toBe(1);
@@ -658,42 +646,51 @@ describe("pinned frontier model", () => {
         fundingSourceId: "free",
         price: freePrice,
       });
+    const subOffer = (id: string, modelId: string, input: number) =>
+      offer(id, modelId, {
+        provider: "opencode-go",
+        fundingClass: "subscription",
+        fundingSourceId: "go",
+        price: price(input),
+        allowance: { kind: "per_model_monthly_usd" as const, amount: 100, plan: "go" },
+      });
     const fixture = catalog(
       [
         model(NEON, "Gemini 4 Neon"),
         model("acme/free-top", "Free Top"),
-        model("acme/free-mid", "Free Mid"),
-        model("acme/free-low", "Free Low"),
+        model("acme/sub-low", "Sub Low"),
+        model("acme/sub-high", "Sub High"),
         model("acme/free-below", "Free Below"),
       ],
       [
         offer("payg/neon", NEON, { price: price(10) }),
         freeOffer("free/top", "acme/free-top"),
-        freeOffer("free/mid", "acme/free-mid"),
-        freeOffer("free/low", "acme/free-low"),
+        subOffer("go/low", "acme/sub-low", 1),
+        subOffer("go/high", "acme/sub-high", 4),
         freeOffer("free/below", "acme/free-below"),
       ],
       [
         score(NEON, 62, 113),
         score("acme/free-top", 41, 172),
-        score("acme/free-mid", 32, 209),
-        score("acme/free-low", 27, 39),
-        score("acme/free-below", 26, 100),
+        score("acme/sub-low", 37, 125),
+        score("acme/sub-high", 40, 129),
+        score("acme/free-below", 36, 100),
       ],
     );
     const result = evaluateCategories(config, fixture, profileFor(config));
     expect(result.frontier?.modelId).toBe(NEON);
     const almost = result.categories.find((category) => category.id === "almost-frontier");
-    // Default floor max(62 - 35, 62 * 0.43) = 27; ceiling 1.00 * 0.12 = 0.12.
-    expect(almost?.thresholds.minScore).toBeCloseTo(27, 8);
+    // Default floor max(62 - 25, 62 * 0.59) = 37; ceiling 1.00 * 0.12 = 0.12.
+    expect(almost?.thresholds.minScore).toBeCloseTo(37, 8);
     expect(almost?.thresholds.minSpeed).toBe(30);
     expect(almost?.thresholds.resolvedCeilingUsd).toBeCloseTo(0.12, 6);
-    expect(almost?.selectedFundingClass).toBe("free");
     expect(almost?.qualifyingCount).toBeGreaterThanOrEqual(3);
+    // Pooled order: free first, then subscription by effective price; the
+    // score-36 free model is below the floor and stays out.
     expect(almost?.ranked.map((entry) => entry.modelId)).toEqual([
       "acme/free-top",
-      "acme/free-mid",
-      "acme/free-low",
+      "acme/sub-low",
+      "acme/sub-high",
     ]);
   });
 
@@ -708,8 +705,8 @@ describe("pinned frontier model", () => {
     expect(result.frontier?.notes.join("\n")).toContain("automatic");
     expect(result.frontier?.notes.join("\n")).toContain("highest-scored");
     const almost = result.categories.find((category) => category.id === "almost-frontier");
-    // max(65 - 35, 65 * 0.43) = 30; 2.00 * 0.12 = 0.24.
-    expect(almost?.thresholds.minScore).toBeCloseTo(30, 8);
+    // max(65 - 25, 65 * 0.59) = 40; 2.00 * 0.12 = 0.24.
+    expect(almost?.thresholds.minScore).toBeCloseTo(40, 8);
     expect(almost?.thresholds.resolvedCeilingUsd).toBeCloseTo(0.24, 6);
   });
 
@@ -804,6 +801,183 @@ describe("pinned frontier model", () => {
     const widened = evaluateCategories(all, fixture, profileFor(all));
     expect(widened.frontier?.modelId).toBe(NEON);
     expect(widened.frontier?.pinnedModelId).toBe(NEON);
+  });
+});
+
+describe("mixed funding-class ranking", () => {
+  const flatPrice = (input: number) => ({
+    currency: "USD" as const,
+    unit: "per_1m_tokens" as const,
+    input,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+  });
+  const freePrice = flatPrice(0);
+
+  function mixedConfig() {
+    return testConfig((value) => {
+      value.categories = [
+        {
+          id: "mixed",
+          name: "Mixed",
+          intendedUse: "test",
+          funding: ["free", "subscription", "payg"],
+          selection: "best_score_under_ceiling",
+          maxResults: 10,
+          minScore: 0,
+          minSpeed: 0,
+          minContext: null,
+          minRateLimitRpm: null,
+          features: [],
+          excludeTraining: false,
+          requireZdr: false,
+          deniedRegions: [],
+          scoreDelta: null,
+          scoreFraction: null,
+          costCeiling: null,
+        },
+      ];
+      value.calibration.examples = {};
+    });
+  }
+
+  test("ranks free first in price order, then subscription, then payg even when payg undercuts subscription", () => {
+    const config = mixedConfig();
+    const fixture = catalog(
+      [
+        model("acme/free-a", "Free A"),
+        model("acme/free-b", "Free B"),
+        model("acme/sub-c", "Sub C"),
+        model("acme/payg-d", "Payg D"),
+      ],
+      [
+        offer("free/a", "acme/free-a", {
+          provider: "opencode",
+          fundingClass: "free",
+          fundingSourceId: "free",
+          price: freePrice,
+        }),
+        offer("free/b", "acme/free-b", {
+          provider: "opencode",
+          fundingClass: "free",
+          fundingSourceId: "free",
+          price: freePrice,
+        }),
+        offer("go/c", "acme/sub-c", {
+          provider: "opencode-go",
+          fundingClass: "subscription",
+          fundingSourceId: "go",
+          price: flatPrice(50),
+          allowance: { kind: "per_model_monthly_usd" as const, amount: 100, plan: "go" },
+        }),
+        offer("payg/d", "acme/payg-d", { price: flatPrice(0.1) }),
+      ],
+      [
+        score("acme/free-a", 40, 50),
+        score("acme/free-b", 30, 50),
+        score("acme/sub-c", 90, 50),
+        score("acme/payg-d", 95, 50),
+      ],
+    );
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    const category = result.categories[0];
+    expect(category?.ranked.map((entry) => entry.modelId)).toEqual([
+      "acme/free-a",
+      "acme/free-b",
+      "acme/sub-c",
+      "acme/payg-d",
+    ]);
+    expect(category?.qualifyingCount).toBe(4);
+    expect("selectedFundingClass" in (category ?? {})).toBe(false);
+  });
+
+  test("representative offer prefers an already-paid subscription offer over a cheaper payg offer of the same model", () => {
+    const config = mixedConfig();
+    const fixture = catalog(
+      [model("acme/shared", "Shared")],
+      [
+        offer("go/shared", "acme/shared", {
+          provider: "opencode-go",
+          fundingClass: "subscription",
+          fundingSourceId: "go",
+          price: flatPrice(50),
+          allowance: { kind: "per_model_monthly_usd" as const, amount: 100, plan: "go" },
+        }),
+        offer("payg/shared", "acme/shared", { price: flatPrice(1) }),
+      ],
+      [score("acme/shared", 60, 60)],
+    );
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    const category = result.categories[0];
+    expect(category?.ranked.length).toBe(1);
+    expect(category?.ranked[0]?.offerId).toBe("go/shared");
+    expect(category?.ranked[0]?.fundingClass).toBe("subscription");
+  });
+
+  test("alternatives are exact-one-failure near misses, excluding ranked models and two-failure candidates", () => {
+    const config = testConfig((value) => {
+      value.categories = [
+        {
+          id: "mixed",
+          name: "Mixed",
+          intendedUse: "test",
+          funding: ["subscription", "payg"],
+          selection: "best_score",
+          maxResults: 10,
+          minScore: 50,
+          minSpeed: 40,
+          minContext: null,
+          minRateLimitRpm: null,
+          features: [],
+          excludeTraining: false,
+          requireZdr: false,
+          deniedRegions: [],
+          scoreDelta: null,
+          scoreFraction: null,
+          costCeiling: { kind: "absolute", usdPer1mBlended: 10, ratio: null },
+        },
+      ];
+      value.calibration.examples = {};
+    });
+    const fixture = catalog(
+      [
+        model("acme/ranked", "Ranked"),
+        model("acme/one-fail", "One Fail"),
+        model("acme/two-fail", "Two Fail"),
+      ],
+      [
+        offer("payg/ranked", "acme/ranked", { price: flatPrice(1) }),
+        offer("go/ranked", "acme/ranked", {
+          provider: "opencode-go",
+          fundingClass: "subscription",
+          fundingSourceId: "go",
+          price: flatPrice(1),
+          allowance: null,
+        }),
+        offer("payg/one-fail", "acme/one-fail", { price: flatPrice(1) }),
+        offer("payg/two-fail", "acme/two-fail", { price: flatPrice(1) }),
+      ],
+      [
+        score("acme/ranked", 60, 60),
+        score("acme/one-fail", 55, 10),
+        score("acme/two-fail", 40, 10),
+      ],
+    );
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    const category = result.categories[0];
+    expect(category?.ranked.map((entry) => entry.modelId)).toEqual(["acme/ranked"]);
+    expect(category?.alternatives.length).toBe(1);
+    const nearMiss = category?.alternatives[0];
+    expect(nearMiss?.entry.modelId).toBe("acme/one-fail");
+    expect(nearMiss?.failingDimension).toBe("speed");
+    expect(nearMiss?.detail).toContain("below the floor");
+    expect(nearMiss?.entry.fundingClass).toBe("payg");
+    expect(
+      category?.exclusions.some(
+        (e) => e.modelId === "acme/two-fail" && e.reason.includes("below the category floor"),
+      ),
+    ).toBe(true);
   });
 });
 
@@ -915,7 +1089,7 @@ describe("unknown speed under a positive speed floor", () => {
     ]);
   });
 
-  test("an unknown-speed candidate can be the alternative for another funding class", () => {
+  test("an unknown-speed candidate ranks in pooled funding order with its speed evidence", () => {
     const config = speedFloorConfig("best_score", ["payg", "free"]);
     const freePrice = {
       currency: "USD" as const,
@@ -940,10 +1114,9 @@ describe("unknown speed under a positive speed floor", () => {
     );
     const result = evaluateCategories(config, fixture, profileFor(config));
     const category = result.categories[0];
-    expect(category?.selectedFundingClass).toBe("payg");
-    const alternative = category?.alternatives.find((item) => item.fundingClass === "free");
-    expect(alternative?.entry.modelId).toBe("acme/unknown");
-    expect(alternative?.entry.speed).toBeNull();
-    expect(alternative?.entry.evidence.join("\n")).toContain("floor was not applied");
+    expect(category?.ranked.map((entry) => entry.modelId)).toEqual(["acme/known", "acme/unknown"]);
+    const unknown = category?.ranked.find((entry) => entry.modelId === "acme/unknown");
+    expect(unknown?.speed).toBeNull();
+    expect(unknown?.evidence.join("\n")).toContain("floor was not applied");
   });
 });

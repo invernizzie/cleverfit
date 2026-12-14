@@ -30,7 +30,7 @@ The effective pay-as-you-go price SHALL equal the list price multiplied by the c
 
 ### Requirement: Subscription pricing
 
-For a subscription with a per-model monthly allowance, the effective price SHALL equal the list price multiplied by the plan price divided by the monthly allowance. Allowance consumption SHALL be computed as the workload's monthly list-price usage divided by the monthly allowance and SHALL be labeled as exclusive use of that model. The report SHALL show the plan outlay separately from the allocated effective rate and SHALL NOT sum alternative recommendations as if they were used simultaneously.
+For a subscription with a per-model monthly allowance, the effective price SHALL equal the list price multiplied by the plan price divided by the monthly allowance. Allowance consumption SHALL be computed as the workload's monthly list-price usage divided by the monthly allowance and SHALL be labeled as exclusive use of that model. The report SHALL show the plan outlay separately from the allocated effective rate and SHALL NOT sum category picks as if they were used simultaneously.
 
 #### Scenario: Effective subscription price
 

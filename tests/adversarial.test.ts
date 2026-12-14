@@ -228,7 +228,6 @@ function recommendations(
           resolvedCeilingUsd: null,
           maxResults: 10,
         },
-        selectedFundingClass: "payg",
         ranked: [],
         qualifyingCount: 0,
         alternatives: [],

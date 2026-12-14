@@ -55,7 +55,7 @@ The everyday category.
 - Default intended use: everyday work where good capability, speed, and low cost matter more than the last few benchmark points.
 - Eligibility: score at or above the workhorse floor, speed at or above `minSpeed`, required features and constraints.
 - Cost ceiling: absolute blended USD per 1M tokens, or a fraction of the frontier's blended price.
-- Selection: highest score under the ceiling; tie-break lower effective price, then higher speed.
+- Selection strategy: `best_score_under_ceiling`, applied after funding order and effective price in the pooled ranking.
 - Defaults (calibrated after the first scored run):
   - `minSpeed`: 40 output tokens/second.
   - `minScore`: median score of scored **fundable paid** offers. Reference-only and free offers do not set the paid floor.
@@ -66,10 +66,10 @@ The everyday category.
 Near-frontier capability at a fraction of the frontier's cost.
 
 - Default intended use: near-frontier capability for demanding work at a fraction of the frontier's cost.
-- Eligibility: score at or above `max(frontierScore - 35, frontierScore * 0.43)`, speed floor 30, features and constraints.
+- Eligibility: score at or above `max(frontierScore - 25, frontierScore * 0.59)`, speed floor 30, features and constraints.
 - Cost ceiling: `frontierListBlendedPrice * 0.12`.
-- Selection: highest score under the ceiling; tie-break lower effective price.
-- The defaults (`score_delta` 35, `score_fraction` 0.43, speed floor 30, cost ratio 0.12) were chosen by a grid search over the 2026-12-14 catalog under the pinned Gemini 4 Neon benchmark: among floor/speed/ratio combinations in the searched grid (floor spanning candidate scores up to 44, speed 30 down to 0, ratio 0.12 to 0.25) yielding at least 3 ranked qualifiers, the winner minimises summed relative relaxations from the previous defaults (floor 44, speed 30, ratio 0.12). The winning floor is 27 (`62 - 35`; `62 * 0.43 = 26.66`). In that catalog Neon scored 62.00 and its standard interactive fundable offer had a published list blend of $0.7313 per 1M tokens, producing a score floor of 27.00 and a ceiling of $0.0878 per 1M; the ranked list is the free class (Muse Ember 1.1 at 41.00, DeepSeek V4.1 Flash 1017 at 32.00, MiMo V2.6 Flash at 27.00, all $0 effective). The nearest infeasible floor was 32.00, which yields only the first two. The engine prefers an unvariant fundable offer; a reference-only offer never anchors a fundable frontier, and any variant fallback is disclosed with the offer and threshold note.
+- Selection strategy: `best_score_under_ceiling`, applied after funding order and effective price in the pooled ranking.
+- The defaults (`score_delta` 25, `score_fraction` 0.59, speed floor 30, cost ratio 0.12) were chosen by a grid search over the 2026-12-14 catalog under the pinned Gemini 4 Neon benchmark and the pooled funding ranking: among floor/speed/ratio combinations in the searched grid (floor at candidate scores from 35 to 44, speed 30 down to 0, ratio 0.12 to 0.25) yielding at least 3 ranked qualifiers, the winner minimises summed relative relaxations from the previous defaults (floor 44, speed 30, ratio 0.12). The winning floor is 37 (`62 - 25`; `62 * 0.59 = 36.58`). In that catalog Neon scored 62.00 and its standard interactive fundable offer had a published list blend of $0.7313 per 1M tokens, producing a score floor of 37.00 and a ceiling of $0.0878 per 1M; the pooled ranked list is Muse Ember 1.1 (free, 41.00, $0), Muse Spark 1.3 (subscription, 37.00, $0.0028), and Step-5 (subscription, 40.00, $0.0418). The nearest infeasible floor was 40.00, which yields only two ranked models (Muse Ember 1.1 and Step-5). The engine prefers an unvariant fundable offer; a reference-only offer never anchors a fundable frontier, and any variant fallback is disclosed with the offer and threshold note.
 - If no model qualifies, report the closest candidates and the failing dimension (score, price, or speed).
 
 All thresholds are configuration. Defaults are documented and visible in the report.
@@ -86,11 +86,15 @@ A candidate must satisfy:
 
 Excluded candidates are listed in coverage with the failing reason. They are not silently dropped.
 
-## Funding-class selection
+## Funding order and pooling
 
-Within a category, funding classes are tried in the configured order, defaulting to free, subscription, pay-as-you-go. The first class with an eligible candidate supplies the ranked list. The other classes contribute alternatives.
+Within a category, eligible candidates from every funding class allowed by the category are pooled into a single ranked list (one entry per model). There is no selected funding class.
 
-This is intentionally lexicographic, not a weighted score. The captain's preference is free first, then included subscription quota, then pay-as-you-go. A free model that clears the category's capability floor wins even if a subscription model scores higher; the subscription model remains visible as an alternative. If the free candidate does not clear the category's floor, the next class is considered. If the same model is available through a subscription and through PAYG, the subscription offer is favored because the plan is already paid; PAYG would add a charge.
+Ranking is primarily by the configured funding order, defaulting to free, subscription, pay-as-you-go, then by effective blended price, then by the category's selection strategy, then by model and offer id. This is intentionally lexicographic, not a weighted score. The captain's preference is free first (spends nothing), then included subscription quota (already paid), then pay-as-you-go (new expense). A free model that clears the category's floor therefore ranks ahead of a higher-scoring subscription or payg model, but those models remain in the same pooled list below it rather than being hidden behind a class gate.
+
+The representative offer for a model is chosen by funding order first, then effective blended price (unavailable last), then offer id. So the same model available through a subscription and through PAYG is represented by the subscription offer because the plan is already paid, even when the PAYG allocated price would be cheaper.
+
+Models that fail exactly one criterion are listed separately as near misses (one criterion short), with the failing dimension and detail, deduplicated per model and capped at five. Models already ranked are not repeated as near misses. Exclusions elsewhere still record the first failed criterion.
 
 The Free category contains only free offers; the Workhorse and Almost-frontier categories default to all three classes in that order and can be configured differently.
 
@@ -98,20 +102,19 @@ The Free category contains only free offers; the Workhorse and Almost-frontier c
 
 For each category:
 
-1. Filter models and offers by eligibility, constraints, and the category's price ceiling.
-2. Partition the eligible candidates by funding class.
-3. Iterate the configured funding order; the first non-empty class is selected.
-4. Apply the category's selection strategy within that class.
-5. Return the sorted list, up to the configured limit, with the pick first and the other qualifying models in deterministic order.
+1. Filter models and offers by eligibility, constraints, and the category's price ceiling, recording every failed criterion per candidate.
+2. Pool eligible candidates across all allowed funding classes and choose one representative offer per model (funding order, then effective price, then offer id).
+3. Sort the pooled list by funding order, then effective blended price (unavailable last), then the category's selection strategy, then model id and offer id.
+4. Return the sorted list, up to the configured limit, with the pick first and the other qualifying models in deterministic order.
+5. List near misses: unranked models whose representative offer fails exactly one criterion, sorted by funding order, effective price, score descending, speed descending, then model id, capped at five.
 6. Render evidence: score, speed, effective price, funding source, allowance consumption, constraints, source dates.
 
 Tie-breaking is explicit and stable:
 
-- Unscored models after scored models.
-- Score descending.
-- Effective blended price ascending.
-- Speed descending.
-- Model id ascending.
+- Funding order ascending (as configured).
+- Effective blended price ascending (unavailable last).
+- The category's selection strategy (score, price, and speed comparisons).
+- Model id, then offer id, ascending.
 
 ## Calibration
 
@@ -135,7 +138,7 @@ Given the same catalog and config, the algorithm produces the same picks and ord
 - **Free-tier coverage.** The AA free tier lacks specialist detail. The design supports adding a paid tier or a local benchmark file later without changing the category engine.
 - **Score drift.** Benchmark providers update models and methodology. Scores carry dates; the diff shows changes.
 - **Price drift.** Prices and allowances change. Snapshots and source dates make the change visible.
-- **Lexicographic funding preference can leave capability on the table.** A free model at the floor can beat a much stronger paid model. This is the stated product preference; the alternatives section makes the tradeoff visible for a manual override.
+- **Funding order can leave capability on the table.** Because funding order ranks ahead of score and price across classes, a free model at the floor ranks ahead of a much stronger paid model, and the same model's already-paid subscription offer outranks its payg offer. This is the stated product preference; the pooled list keeps the tradeoff visible for a manual override.
 - **Relative ceilings depend on the price basis.** A subscription-effective frontier price would make relative ceilings unrealistic; the engine defaults to the published list-price basis and names it.
 - **Gaming and marketing.** A high score is not a guarantee. The tool reports evidence, not a verdict.
 - **Unknown speed.** A model with no measured speed is not assumed fast: unknown speed stays the lowest sentinel in speed comparisons, so it sorts last under `fastest` and loses speed tie-breaks. But unmeasured speed does not fail the speed floor — the model can rank on capability and effective price if it clears the other criteria, and its evidence line says the speed is unmeasured and the floor was not applied to it.

@@ -124,7 +124,7 @@ function categorySection(
   lines.push(`## ${markdownInline(category.name)} — ${markdownInline(category.intendedUse)}`);
   lines.push("");
   lines.push(
-    `Funding order: ${category.fundingOrder.map((value) => `\`${value}\``).join(" → ")} · Selection: \`${category.selection}\` · Qualifying: ${category.qualifyingCount} · Selected class: ${category.selectedFundingClass ? `**${category.selectedFundingClass}**` : "**none**"}`,
+    `Funding order: ${category.fundingOrder.map((value) => `\`${value}\``).join(" → ")} · Selection: \`${category.selection}\` · Qualifying: ${category.qualifyingCount}`,
   );
   lines.push("");
   const ceiling = category.thresholds.resolvedCeilingUsd;
@@ -167,18 +167,18 @@ function categorySection(
     lines.push("");
   }
   if (category.alternatives.length > 0) {
-    lines.push("Alternatives from other funding classes:");
+    lines.push("Near misses (one criterion short):");
     for (const alternative of category.alternatives) {
       const entry = alternative.entry;
       lines.push(
-        `- **${alternative.fundingClass}**: ${markdownInline(entry.modelName)} — score ${entry.score === null ? "unscored" : entry.score.toFixed(2)}, ${formatUsd(entry.price.effective.blended)}/1M effective blended${entry.allowanceConsumption === null ? "" : `, ${(entry.allowanceConsumption * 100).toFixed(1)}% exclusive-use allowance`}.`,
+        `- **${entry.fundingClass}**: ${markdownInline(entry.modelName)} — score ${entry.score === null ? "unscored" : entry.score.toFixed(2)}, ${formatUsd(entry.price.effective.blended)}/1M effective blended${entry.allowanceConsumption === null ? "" : `, ${(entry.allowanceConsumption * 100).toFixed(1)}% exclusive-use allowance`}; failed ${markdownInline(alternative.failingDimension)}: ${markdownInline(alternative.detail)}.`,
       );
     }
     lines.push("");
   }
   if (category.ranked.length > 0 && category.ranked[0]?.price.plan.outlay !== null) {
     lines.push(
-      `> Subscription accounting: plan outlay ${formatUsd(category.ranked[0]?.price.plan.outlay, 2)}/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and alternatives are not summed into a portfolio.`,
+      `> Subscription accounting: plan outlay ${formatUsd(category.ranked[0]?.price.plan.outlay, 2)}/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and is not summed into a portfolio.`,
     );
     lines.push("");
   }
@@ -497,7 +497,7 @@ function methodologySection(input: MarkdownInput): string[] {
     "- Pay-as-you-go: effective = list × (1 + fee / 100). Subscription: allocated rate = list × plan price / per-model monthly allowance; the plan outlay is shown separately and is not an incremental bill.",
   );
   lines.push(
-    "- Allowance consumption is labeled exclusive use: the share of a shared monthly allowance this model would consume if it were the only paid model. Alternative category picks are never summed into a portfolio.",
+    "- Allowance consumption is labeled exclusive use: the share of a shared monthly allowance this model would consume if it were the only paid model. Category picks are never summed into a portfolio.",
   );
   lines.push(
     `- Missing cache-read prices use the configured "${config.pricing.cacheReadUnknown}" policy${config.pricing.cacheReadUnknown === "fraction" ? ` (${(config.pricing.cacheReadFraction * 100).toFixed(2)}% of input)` : ""}; missing cache-write prices use "${config.pricing.cacheWriteUnknown}". Estimated prices are flagged with the direction of the estimate.`,
@@ -506,16 +506,16 @@ function methodologySection(input: MarkdownInput): string[] {
     "- Context tiers are selected from the profile's context p95. Time-of-day multipliers default to the base price unless the profile carries a peak share; the peak factor is shown when one exists.",
   );
   lines.push(
-    "- Relative ceilings use the frontier's published list-price blend by default. A subscription-included offer is still favored in funding-class selection.",
+    "- Relative ceilings use the frontier's published list-price blend by default. Ranking still prefers free and already-paid subscription offers by funding order.",
   );
   lines.push("");
   lines.push("Ranking:");
   lines.push("");
   lines.push(
-    "- Within a category, funding classes are tried in the configured order; the first eligible class supplies the ranked list and other classes supply alternatives.",
+    "- Within a category, eligible candidates from every funding class are pooled and ranked together: funding order first (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category selection strategy, then model id and offer id. One ranked entry per model, using its representative offer by funding order and price.",
   );
   lines.push(
-    "- Tie-breaks are deterministic: unscored models after scored models, score descending, effective blended price ascending, speed descending, model id ascending.",
+    "- Models failing exactly one criterion are listed as near misses (one criterion short), with the failing dimension; models already ranked are not repeated there.",
   );
   lines.push(
     "- The same snapshots and configuration produce the same recommendations and ordering; only timestamps and output paths change.",

@@ -388,72 +388,70 @@ function hasFeature(model: CatalogModel, feature: string): boolean {
   return false;
 }
 
-function eligibilityFailure(
+function eligibilityFailures(
   category: CategoryConfig,
   thresholds: CategoryThresholds,
   candidate: Candidate,
-): Failure | null {
+): Failure[] {
   const { model, offer, price, score } = candidate;
+  const failures: Failure[] = [];
   if (thresholds.minScore !== null) {
     if (score.score === null) {
-      return {
+      failures.push({
         dimension: "score",
         reason: `no ${score.scoreName} score; category floor is ${thresholds.minScore.toFixed(2)}`,
-      };
-    }
-    if (score.score < thresholds.minScore) {
-      return {
+      });
+    } else if (score.score < thresholds.minScore) {
+      failures.push({
         dimension: "score",
         reason: `score ${score.score.toFixed(2)} is below the category floor ${thresholds.minScore.toFixed(2)}`,
-      };
+      });
     }
   }
   if (thresholds.minSpeed !== null && thresholds.minSpeed > 0) {
     // An unmeasured (null) speed does not fail the floor; a known speed below it does.
     if (score.speed !== null && score.speed < thresholds.minSpeed) {
-      return {
+      failures.push({
         dimension: "speed",
         reason: `speed ${score.speed.toFixed(1)} tokens/s is below the floor ${thresholds.minSpeed}`,
-      };
+      });
     }
   }
   if (thresholds.minContext !== null && thresholds.minContext > 0) {
     if (model.contextWindow === null || model.contextWindow === undefined) {
-      return { dimension: "context", reason: "context window is unknown" };
-    }
-    if (model.contextWindow < thresholds.minContext) {
-      return {
+      failures.push({ dimension: "context", reason: "context window is unknown" });
+    } else if (model.contextWindow < thresholds.minContext) {
+      failures.push({
         dimension: "context",
         reason: `context ${model.contextWindow.toLocaleString("en-US")} is below the minimum ${thresholds.minContext.toLocaleString("en-US")}`,
-      };
+      });
     }
   }
   for (const feature of category.features) {
     if (!hasFeature(model, feature)) {
-      return { dimension: "features", reason: `required feature "${feature}" is missing` };
+      failures.push({ dimension: "features", reason: `required feature "${feature}" is missing` });
     }
   }
   if (category.excludeTraining && offer.constraints.training === true) {
-    return { dimension: "constraints", reason: "provider trains on request data" };
+    failures.push({ dimension: "constraints", reason: "provider trains on request data" });
   }
   if (category.requireZdr && offer.constraints.zdr !== true) {
-    return { dimension: "constraints", reason: "zero data retention is not available" };
+    failures.push({ dimension: "constraints", reason: "zero data retention is not available" });
   }
   if (category.minRateLimitRpm !== null && category.minRateLimitRpm > 0) {
     const rateLimit = offer.constraints.rateLimit ?? null;
     const match = rateLimit?.match(/([0-9]+(?:\.[0-9]+)?)/);
     const rpm = match ? Number(match[1]) : null;
     if (rpm === null) {
-      return {
+      failures.push({
         dimension: "constraints",
         reason: `rate limit is unknown; category requires at least ${category.minRateLimitRpm} RPM`,
-      };
-    }
-    if (rpm < category.minRateLimitRpm) {
-      return {
+      });
+    } else if (rpm < category.minRateLimitRpm) {
+      failures.push({
         dimension: "constraints",
         reason: `rate limit ${rpm} RPM is below the required ${category.minRateLimitRpm} RPM`,
-      };
+      });
     }
   }
   if (offer.constraints.limitedRegions === true && category.deniedRegions.length > 0) {
@@ -461,24 +459,61 @@ function eligibilityFailure(
       (region) => region === "limited" || region === "restricted",
     );
     if (deniesLimited) {
-      return { dimension: "constraints", reason: "provider is limited to excluded regions" };
+      failures.push({
+        dimension: "constraints",
+        reason: "provider is limited to excluded regions",
+      });
     }
   }
   if (!price.available) {
-    return {
+    failures.push({
       dimension: "price",
       reason: price.unavailableReason ?? "effective price is unavailable",
-    };
-  }
-  if (thresholds.resolvedCeilingUsd !== null) {
+    });
+  } else if (thresholds.resolvedCeilingUsd !== null) {
     if (price.effective.blended > thresholds.resolvedCeilingUsd) {
-      return {
+      failures.push({
         dimension: "price",
         reason: `effective blended ${formatUsd(price.effective.blended)}/1M is above the ceiling ${formatUsd(thresholds.resolvedCeilingUsd)}/1M`,
-      };
+      });
     }
   }
-  return null;
+  return failures;
+}
+
+function fundingIndexOf(category: CategoryConfig, fundingClass: FundingType): number {
+  const index = category.funding.indexOf(fundingClass);
+  return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+}
+
+function effectiveOf(candidate: Candidate): number {
+  return candidate.price.available ? candidate.price.effective.blended : Number.POSITIVE_INFINITY;
+}
+
+function comparePriceValues(a: number, b: number): number {
+  if (a === b) return 0;
+  return a - b;
+}
+
+/** Representative-offer order: funding order, then effective price, then offer id. */
+function compareRepresentative(category: CategoryConfig, a: Candidate, b: Candidate): number {
+  const fundingDelta =
+    fundingIndexOf(category, a.fundingClass) - fundingIndexOf(category, b.fundingClass);
+  if (fundingDelta !== 0) return fundingDelta;
+  const priceDelta = comparePriceValues(effectiveOf(a), effectiveOf(b));
+  if (priceDelta !== 0) return priceDelta;
+  return compareStrings(a.offer.id, b.offer.id);
+}
+
+function representativePerModel(candidates: Candidate[], category: CategoryConfig): Candidate[] {
+  const byModel = new Map<string, Candidate>();
+  for (const candidate of candidates) {
+    const existing = byModel.get(candidate.model.id);
+    if (!existing || compareRepresentative(category, candidate, existing) < 0) {
+      byModel.set(candidate.model.id, candidate);
+    }
+  }
+  return [...byModel.values()];
 }
 
 function compareCandidates(a: Candidate, b: Candidate, selection: string): number {
@@ -629,31 +664,6 @@ function closestCandidates(
   }));
 }
 
-function bestPerModel(candidates: Candidate[]): Candidate[] {
-  const byModel = new Map<string, Candidate>();
-  for (const candidate of candidates) {
-    const existing = byModel.get(candidate.model.id);
-    if (!existing) {
-      byModel.set(candidate.model.id, candidate);
-      continue;
-    }
-    const existingPrice = existing.price.available
-      ? existing.price.effective.blended
-      : Number.POSITIVE_INFINITY;
-    const candidatePrice = candidate.price.available
-      ? candidate.price.effective.blended
-      : Number.POSITIVE_INFINITY;
-    if (
-      candidatePrice < existingPrice ||
-      (candidatePrice === existingPrice &&
-        compareStrings(candidate.offer.id, existing.offer.id) < 0)
-    ) {
-      byModel.set(candidate.model.id, candidate);
-    }
-  }
-  return [...byModel.values()];
-}
-
 export function evaluateCategories(
   config: CleverfitConfig,
   catalog: Catalog,
@@ -714,7 +724,7 @@ export function evaluateCategories(
     if (ceiling.note) categoryNotes.push(ceiling.note);
 
     const eligible: Candidate[] = [];
-    const excluded: Array<{ candidate: Candidate; failure: Failure }> = [];
+    const excluded: Array<{ candidate: Candidate; failure: Failure; failures: Failure[] }> = [];
     for (const offer of catalog.offers) {
       if (!offer.fundable || !offer.fundingClass) continue;
       if (!category.funding.includes(offer.fundingClass)) continue;
@@ -729,51 +739,65 @@ export function evaluateCategories(
         score: views.get(model.id) ?? emptyScore(model.id, scoreName),
         fundingClass: offer.fundingClass,
       };
-      const failure = eligibilityFailure(category, thresholds, candidate);
-      if (failure) {
-        excluded.push({ candidate, failure });
+      const failures = eligibilityFailures(category, thresholds, candidate);
+      const firstFailure = failures[0];
+      if (firstFailure) {
+        excluded.push({ candidate, failure: firstFailure, failures });
       } else {
         eligible.push(candidate);
       }
     }
 
-    const byClass = new Map<FundingType, Candidate[]>();
-    for (const candidate of eligible) {
-      const list = byClass.get(candidate.fundingClass) ?? [];
-      list.push(candidate);
-      byClass.set(candidate.fundingClass, list);
-    }
-
-    let selectedFundingClass: FundingType | null = null;
-    let rankedCandidates: Candidate[] = [];
-    for (const fundingClass of category.funding) {
-      const candidates = byClass.get(fundingClass);
-      if (!candidates || candidates.length === 0) continue;
-      selectedFundingClass = fundingClass;
-      rankedCandidates = bestPerModel(candidates).sort((a, b) =>
-        compareCandidates(a, b, category.selection),
-      );
-      break;
-    }
+    const rankedCandidates = representativePerModel(eligible, category).sort((a, b) => {
+      const fundingDelta =
+        fundingIndexOf(category, a.fundingClass) - fundingIndexOf(category, b.fundingClass);
+      if (fundingDelta !== 0) return fundingDelta;
+      const priceDelta = comparePriceValues(effectiveOf(a), effectiveOf(b));
+      if (priceDelta !== 0) return priceDelta;
+      const selectionDelta = compareCandidates(a, b, category.selection);
+      if (selectionDelta !== 0) return selectionDelta;
+      return compareStrings(a.model.id, b.model.id) || compareStrings(a.offer.id, b.offer.id);
+    });
 
     const ranked = rankedCandidates.map((candidate, index) =>
       toEntry(candidate, index + 1, scoreName, thresholds.minSpeed),
     );
     allRanked.set(category.id, ranked);
-    const alternatives: CategoryAlternative[] = [];
-    for (const fundingClass of category.funding) {
-      if (fundingClass === selectedFundingClass) continue;
-      const candidates = byClass.get(fundingClass);
-      if (!candidates || candidates.length === 0) continue;
-      const best = bestPerModel(candidates).sort((a, b) =>
-        compareCandidates(a, b, category.selection),
-      )[0];
-      if (best)
-        alternatives.push({
-          fundingClass,
-          entry: toEntry(best, 1, scoreName, thresholds.minSpeed),
-        });
+
+    const rankedModelIds = new Set(rankedCandidates.map((candidate) => candidate.model.id));
+    const nearMissByModel = new Map<string, { candidate: Candidate; failure: Failure }>();
+    for (const item of excluded) {
+      if (item.failures.length !== 1) continue;
+      if (rankedModelIds.has(item.candidate.model.id)) continue;
+      const failure = item.failures[0];
+      if (!failure) continue;
+      const existing = nearMissByModel.get(item.candidate.model.id);
+      if (!existing || compareRepresentative(category, item.candidate, existing.candidate) < 0) {
+        nearMissByModel.set(item.candidate.model.id, { candidate: item.candidate, failure });
+      }
     }
+    const alternatives: CategoryAlternative[] = [...nearMissByModel.values()]
+      .sort((a, b) => {
+        const fundingDelta =
+          fundingIndexOf(category, a.candidate.fundingClass) -
+          fundingIndexOf(category, b.candidate.fundingClass);
+        if (fundingDelta !== 0) return fundingDelta;
+        const priceDelta = comparePriceValues(effectiveOf(a.candidate), effectiveOf(b.candidate));
+        if (priceDelta !== 0) return priceDelta;
+        const aScore = a.candidate.score.score ?? Number.NEGATIVE_INFINITY;
+        const bScore = b.candidate.score.score ?? Number.NEGATIVE_INFINITY;
+        if (aScore !== bScore) return bScore - aScore;
+        const aSpeed = a.candidate.score.speed ?? Number.NEGATIVE_INFINITY;
+        const bSpeed = b.candidate.score.speed ?? Number.NEGATIVE_INFINITY;
+        if (aSpeed !== bSpeed) return bSpeed - aSpeed;
+        return compareStrings(a.candidate.model.id, b.candidate.model.id);
+      })
+      .slice(0, 5)
+      .map(({ candidate, failure }) => ({
+        entry: toEntry(candidate, 1, scoreName, thresholds.minSpeed),
+        failingDimension: failure.dimension,
+        detail: failure.reason,
+      }));
 
     const exclusionList: CategoryExclusion[] = excluded
       .slice(0, config.coverage.maxItemsPerSection)
@@ -792,7 +816,6 @@ export function evaluateCategories(
       fundingOrder: [...category.funding],
       selection: category.selection,
       thresholds,
-      selectedFundingClass,
       ranked: ranked.slice(0, category.maxResults),
       qualifyingCount: ranked.length,
       alternatives,

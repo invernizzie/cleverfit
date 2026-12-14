@@ -80,7 +80,7 @@ The dependency direction is one way: `cli -> config -> sources -> catalog -> pri
 - models.dev rows marked `deprecated` are skipped; the provider no longer serves them.
 - Every user-editable setting is represented in the YAML configuration file.
 - Relative category ceilings use the frontier's published list-price blend, not its subscription-effective blend.
-- Subscription allowance consumption is exclusive-use; alternative recommendations are never summed into one portfolio figure.
+- Subscription allowance consumption is exclusive-use; category picks are never summed into one portfolio figure.
 - A recommendation never causes a network call or a configuration write.
 - Outputs never contain prompts, responses, messages, tool output, or secret values.
 - The same snapshots and config produce the same output, apart from timestamps and paths.
