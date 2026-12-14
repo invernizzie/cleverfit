@@ -30,6 +30,10 @@ export {
   bubblePlotAltText,
   bubblePlotCaption,
   buildBubblePlotData,
+  canonicalLabCasing,
+  contrastRatio,
+  darkenForContrast,
+  labGroupKey,
   renderBubblePlotSvg,
 } from "./report/bubble-plot";
 export { SnapshotStore } from "./snapshot/store";

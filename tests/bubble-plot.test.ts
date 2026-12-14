@@ -8,10 +8,14 @@ import {
   bubblePlotAltText,
   bubblePlotCaption,
   buildBubblePlotData,
+  canonicalLabCasing,
   computeParetoFrontier,
   computePriceScale,
+  contrastRatio,
+  darkenForContrast,
   deriveLab,
   HEADLINE_SCORE_NAME,
+  labGroupKey,
   log10ToPrice,
   niceStep,
   priceScaleValue,
@@ -539,6 +543,378 @@ describe("Pareto frontier computation", () => {
   });
 });
 
+describe("frontier and category-lead labelling", () => {
+  // One catalog pinning the pruned labelling heuristic: without category
+  // leads, only Pareto-frontier bubbles are labelled — near-frontier points
+  // and sole points of frontier-less labs stay unlabelled.
+  // Effective prices are input x 1.055, so input ratios are price ratios.
+  function pruningCatalog(): Catalog {
+    const entries: Array<[string, string, number, number]> = [
+      ["frontierlab/cheap", "FrontierLab: Cheap Frontier", 1, 50],
+      ["frontierlab/mid", "FrontierLab: Mid Frontier", 5, 55],
+      ["frontierlab/top", "FrontierLab: Top Frontier", 10, 60],
+      ["frontierlab/near", "FrontierLab: Near", 1.5, 47],
+      ["frontierlab/edge", "FrontierLab: Edge", 2, 45],
+      ["frontierlab/just-outside", "FrontierLab: Just Outside", 2, 44],
+      ["frontierlab/far", "FrontierLab: Far", 20, 30],
+      ["onlylab/winner", "OnlyLab: Winner", 1.2, 44],
+      ["onlylab/loser", "OnlyLab: Loser", 16, 49],
+      ["tiescorelab/winner", "TieScoreLab: Winner", 160, 59],
+      ["tiescorelab/loser", "TieScoreLab: Loser", 2, 30],
+      ["tiepricelab/winner", "TiePriceLab: Winner", 1.5, 40],
+      ["tiepricelab/loser", "TiePriceLab: Loser", 4, 40],
+      ["tieidlab/aaa", "TieIdLab: Aaa", 2, 35],
+      ["tieidlab/bbb", "TieIdLab: Bbb", 2, 35],
+    ];
+    return catalog({
+      models: entries.map(([id, name]) => model(id, name)),
+      offers: entries.map(([id, , input]) => paygOffer(`openrouter/${id}/openrouter`, id, input)),
+      scores: entries.map(([id, , , score]) => headline(id, score, 25)),
+    });
+  }
+
+  test("builder labels only frontier bubbles when no category leads are supplied", () => {
+    const data = build(pruningCatalog());
+    const byId = new Map(data.points.map((point) => [point.modelId, point]));
+    for (const id of ["frontierlab/cheap", "frontierlab/mid", "frontierlab/top"]) {
+      expect(byId.get(id)?.onParetoFrontier).toBe(true);
+      expect(byId.get(id)?.labeled).toBe(true);
+    }
+    // Near-frontier, far, and frontier-less-lab points are all unlabelled:
+    // no near-frontier band and no per-lab guarantee any more.
+    for (const id of [
+      "frontierlab/near",
+      "frontierlab/edge",
+      "frontierlab/just-outside",
+      "frontierlab/far",
+      "onlylab/winner",
+      "onlylab/loser",
+      "tiescorelab/winner",
+      "tiepricelab/winner",
+      "tieidlab/aaa",
+    ]) {
+      expect(byId.get(id)?.onParetoFrontier).toBe(false);
+      expect(byId.get(id)?.labeled).toBe(false);
+    }
+    expect(data.points.filter((point) => point.labeled)).toHaveLength(3);
+  });
+
+  test("caption, alt text, and SVG description state the frontier-plus-leads rule and total", () => {
+    const data = build(pruningCatalog());
+    const caption = bubblePlotCaption(data);
+    expect(caption).toContain("3 bubble(s) are labelled in total");
+    expect(caption).toContain("3 Pareto-frontier model(s)");
+    expect(caption).toContain("category leads");
+    expect(caption).toContain("highest-ranked plotted model");
+    expect(caption).not.toContain("near-frontier");
+    expect(caption).not.toContain("closest-to-frontier model for each lab");
+    const alt = bubblePlotAltText(data);
+    expect(alt).toContain("3 of 15 bubbles are labelled");
+    expect(alt).toContain("Pareto frontier and category leads");
+    expect(alt).not.toContain("near-frontier");
+    const svg = renderBubblePlotSvg(data);
+    expect(svg).toContain("3 bubbles are labelled in total");
+    expect(svg).toContain("Pareto-frontier bubbles and category leads");
+    // Frontier labels render shortened; pruned labels do not appear.
+    expect(svg).toContain(">Cheap Frontier</text>");
+    expect(svg).not.toContain(">Near</text>");
+    expect(svg).not.toContain(">Edge</text>");
+    expect(svg).not.toContain(">Winner</text>");
+  });
+});
+
+describe("label text colour and placement", () => {
+  test("darkenForContrast reaches at least 4.5:1 on white and leaves dark colours unchanged", () => {
+    expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 6);
+    expect(contrastRatio("#ffffff", "#ffffff")).toBeCloseTo(1, 6);
+    expect(darkenForContrast("#111111")).toBe("#111111");
+    for (const hex of ["#e0655a", "#5ab0e0", "#9be05a", "#d9c84a", "#b45ae0", "#5ae0c8"]) {
+      const darkened = darkenForContrast(hex);
+      expect(contrastRatio(darkened, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  function labelFixture(): BubblePlotData {
+    const cat = catalog({
+      models: [
+        model("anthropic/cheap-long-name-here", "Anthropic: A Very Long Frontier Model Name"),
+        model("openai/top", "OpenAI: Top Model"),
+        model("google/dominated", "Google: Dominated Model"),
+      ],
+      offers: [
+        paygOffer("openrouter/cheap/openrouter", "anthropic/cheap-long-name-here", 0.1),
+        paygOffer("openrouter/top/openrouter", "openai/top", 10),
+        paygOffer("openrouter/dom/openrouter", "google/dominated", 20),
+      ],
+      scores: [
+        headline("anthropic/cheap-long-name-here", 40, 100),
+        headline("openai/top", 60, 100),
+        headline("google/dominated", 30, null),
+      ],
+    });
+    return build(cat);
+  }
+
+  // Bubble centre/radius from its group, label anchor from data-label-for.
+  function bubbleGeom(svg: string, id: string) {
+    const match = svg.match(
+      new RegExp(
+        `data-model-id="${id}"[\\s\\S]{0,800}?<circle cx="([0-9.]+)" cy="([0-9.]+)" r="([0-9.]+)"`,
+      ),
+    );
+    if (!match) throw new Error(`no bubble for ${id}`);
+    return { cx: Number(match[1]), cy: Number(match[2]), r: Number(match[3]) };
+  }
+
+  function labelGeom(svg: string, id: string) {
+    const match = svg.match(
+      new RegExp(
+        `<text data-label-for="${id}" x="([0-9.]+)" y="([0-9.]+)"[^>]*fill="([^"]+)"[^>]*text-anchor="([^"]+)"[^>]*>([^<]*)</text>`,
+      ),
+    );
+    if (!match) throw new Error(`no label for ${id}`);
+    return {
+      x: Number(match[1]),
+      y: Number(match[2]),
+      fill: match[3] ?? "",
+      anchor: match[4] ?? "",
+      text: match[5] ?? "",
+    };
+  }
+
+  test("label text is lab-coloured at >=4.5:1 contrast and anchored near its bubble, including at plot edges", () => {
+    const svg = renderBubblePlotSvg(labelFixture());
+    for (const id of ["anthropic/cheap-long-name-here", "openai/top"]) {
+      const label = labelGeom(svg, id);
+      const bubble = bubbleGeom(svg, id);
+      expect(contrastRatio(label.fill, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+      // Bounded displacement: anchor stays beside/above/below its bubble,
+      // never centre-clamped far away at the plot edges.
+      expect(Math.abs(label.x - bubble.cx)).toBeLessThanOrEqual(bubble.r + 16);
+      expect(Math.abs(label.y - bubble.cy)).toBeLessThanOrEqual(bubble.r + 48);
+    }
+    // The cheapest (left-edge) frontier bubble uses start anchoring adjacent
+    // to the bubble rather than a centre-clamped label shifted right.
+    const cheapLabel = labelGeom(svg, "anthropic/cheap-long-name-here");
+    expect(cheapLabel.anchor).toBe("start");
+    expect(cheapLabel.text).toBe("A Very Long Frontier Model Na…");
+    // Dominated non-lead bubble has no label.
+    expect(svg).not.toContain('data-label-for="google/dominated"');
+  });
+
+  test("same lab means same label text colour", () => {
+    const cat = catalog({
+      models: [
+        model("acme/cheap", "Acme: Cheap"),
+        model("acme/top", "Acme: Top"),
+        model("acme/dominated", "Acme: Dominated"),
+      ],
+      offers: [
+        paygOffer("openrouter/cheap/openrouter", "acme/cheap", 0.5),
+        paygOffer("openrouter/top/openrouter", "acme/top", 5),
+        paygOffer("openrouter/dom/openrouter", "acme/dominated", 10),
+      ],
+      scores: [
+        headline("acme/cheap", 40, 100),
+        headline("acme/top", 60, 100),
+        headline("acme/dominated", 30, 100),
+      ],
+    });
+    const svg = renderBubblePlotSvg(build(cat));
+    expect(labelGeom(svg, "acme/cheap").fill).toBe(labelGeom(svg, "acme/top").fill);
+    expect(labelGeom(svg, "acme/cheap").fill).not.toBe("");
+  });
+});
+
+describe("category top-pick labelling fallback", () => {
+  function fallbackCatalog(): Catalog {
+    const freeTop = offer({
+      id: "opencode/free-top/free",
+      modelId: "freelab/free-top",
+      provider: "opencode",
+      fundingSourceId: "free",
+      fundingClass: "free",
+      price: price(0.1),
+    });
+    return catalog({
+      models: [
+        model("starlab/star", "StarLab: Star"),
+        model("starlab/far", "StarLab: Far"),
+        model("picklab/closer", "PickLab: Closer"),
+        model("picklab/next", "PickLab: Next Pick"),
+        model("freelab/free-top", "FreeLab: Free Top"),
+      ],
+      offers: [
+        paygOffer("openrouter/star/openrouter", "starlab/star", 1),
+        paygOffer("openrouter/far/openrouter", "starlab/far", 50),
+        paygOffer("openrouter/closer/openrouter", "picklab/closer", 2),
+        paygOffer("openrouter/next/openrouter", "picklab/next", 10),
+        freeTop,
+      ],
+      scores: [
+        headline("starlab/star", 90, 25),
+        headline("starlab/far", 10, 25),
+        headline("picklab/closer", 70, 25),
+        headline("picklab/next", 55, 25),
+        headline("freelab/free-top", 95, 25),
+      ],
+    });
+  }
+
+  test("each category labels its highest-ranked plotted model, falling back past unplotted picks", () => {
+    const data = buildBubblePlotData({
+      config: testConfig(),
+      catalog: fallbackCatalog(),
+      profile: profile(),
+      categoryRankedModelIds: [
+        // #1 is free-only and unplotted: fall back to the next ranked model
+        // that is plotted. Closer (ranked below Next Pick) stays unlabelled:
+        // it is neither frontier nor its category's lead.
+        ["freelab/free-top", "picklab/next", "picklab/closer"],
+        // No plotted pick at all: labels none, render unaffected.
+        ["freelab/free-top", "missing/model"],
+      ],
+    });
+    const byId = new Map(data.points.map((point) => [point.modelId, point]));
+    expect(byId.has("freelab/free-top")).toBe(false);
+    expect(data.totalModels).toBe(5);
+    expect(data.points).toHaveLength(4);
+    expect(byId.get("picklab/next")?.labeled).toBe(true);
+    expect(byId.get("picklab/closer")?.labeled).toBe(false);
+    expect(byId.get("starlab/star")?.labeled).toBe(true);
+    expect(byId.get("starlab/far")?.labeled).toBe(false);
+    expect(data.points.filter((point) => point.labeled)).toHaveLength(2);
+
+    const svg = renderBubblePlotSvg(data);
+    expect(svg).toContain(">Next Pick</text>");
+    expect(svg).not.toContain(">Closer</text>");
+    expect(svg).not.toContain(">Far</text>");
+    expect(bubblePlotCaption(data)).toContain("2 bubble(s) are labelled in total");
+  });
+
+  test("a plotted ranked[0] pick is labelled through the category list", () => {
+    const data = buildBubblePlotData({
+      config: testConfig(),
+      catalog: fallbackCatalog(),
+      profile: profile(),
+      categoryRankedModelIds: [["picklab/next", "picklab/closer"]],
+    });
+    const next = data.points.find((point) => point.modelId === "picklab/next");
+    expect(next?.labeled).toBe(true);
+  });
+});
+
+describe("lab casing normalization", () => {
+  test("group key trims and lower-cases; canonical casing is most frequent, ties lexicographically smallest", () => {
+    expect(labGroupKey(" Anthropic ")).toBe("anthropic");
+    expect(labGroupKey("ANTHROPIC")).toBe("anthropic");
+    expect(canonicalLabCasing(["Anthropic", "anthropic", "Anthropic", "ANTHROPIC"])).toBe(
+      "Anthropic",
+    );
+    expect(canonicalLabCasing(["zeta", "Zeta"])).toBe("Zeta");
+    expect(canonicalLabCasing([" acme ", "acme", "ACME"])).toBe("acme");
+    expect(canonicalLabCasing([])).toBe("Unknown");
+  });
+
+  // The same lab under several casings only (colon-prefix casings as typed):
+  // one canonical lab, one legend entry, one colour.
+  function casingCatalog(): Catalog {
+    const entries: Array<[string, string, number, number]> = [
+      ["starlab/star", "StarLab: Star", 1, 90],
+      ["anthropic/one", "Anthropic: One", 2, 60],
+      ["anthropic/two", "anthropic: Two", 3, 55],
+      ["anthropic/three", "ANTHROPIC: Three", 4, 50],
+      ["anthropic/four", "Anthropic: Four", 5, 45],
+      ["zeta/z1", "zeta: Zed One", 6, 40],
+      ["zeta/z2", "Zeta: Zed Two", 7, 35],
+    ];
+    return catalog({
+      models: entries.map(([id, name]) => model(id, name)),
+      offers: entries.map(([id, , input]) => paygOffer(`openrouter/${id}/openrouter`, id, input)),
+      scores: entries.map(([id, , , score]) => headline(id, score, 25)),
+    });
+  }
+
+  test("builder collapses lab casings into one canonical lab, legend entry, and colour", () => {
+    const data = build(casingCatalog());
+    const byId = new Map(data.points.map((point) => [point.modelId, point]));
+    for (const id of ["anthropic/one", "anthropic/two", "anthropic/three", "anthropic/four"]) {
+      expect(byId.get(id)?.lab).toBe("Anthropic");
+    }
+    // No frontier/category-lead Anthropic bubble: none is labelled (the lab
+    // remains in the legend and bubble titles).
+    expect(byId.get("anthropic/one")?.labeled).toBe(false);
+    expect(byId.get("anthropic/two")?.labeled).toBe(false);
+    expect(byId.get("anthropic/three")?.labeled).toBe(false);
+    expect(byId.get("anthropic/four")?.labeled).toBe(false);
+    // Frequency tie (one each): lexicographically smallest casing wins.
+    expect(byId.get("zeta/z1")?.lab).toBe("Zeta");
+    expect(byId.get("zeta/z2")?.lab).toBe("Zeta");
+
+    const svg = renderBubblePlotSvg(data);
+    expect(svg.match(/data-lab-legend="Anthropic"/g)).toHaveLength(1);
+    expect(svg.match(/data-lab-legend="anthropic"/g)).toBeNull();
+    expect(svg.match(/data-lab-legend="ANTHROPIC"/g)).toBeNull();
+    expect(svg.match(/data-lab-legend="Zeta"/g)).toHaveLength(1);
+    // Single fill colour across the collapsed lab's bubbles, matching legend.
+    const fillOf = (id: string) =>
+      svg.match(
+        new RegExp(`data-model-id="${id}"[\\s\\S]{0,800}?<circle [^>]*fill="([^"]+)"`),
+      )?.[1] ?? "";
+    const legendFill =
+      svg.match(/data-lab-legend="Anthropic"><circle[^>]*fill="([^"]+)"/)?.[1] ?? "";
+    expect(legendFill).not.toBe("");
+    for (const id of ["anthropic/one", "anthropic/two", "anthropic/three", "anthropic/four"]) {
+      expect(fillOf(id)).toBe(legendFill);
+      expect(svg).toContain(`data-model-id="${id}" data-lab="Anthropic"`);
+    }
+  });
+
+  test("renderer collapses hand-built lab casings into one legend entry and colour", () => {
+    const mk = (
+      partial: Partial<BubblePoint> &
+        Pick<BubblePoint, "modelId" | "modelName" | "priceUsdPer1m" | "score">,
+    ): BubblePoint => ({
+      speed: 100,
+      radiusPx: 20,
+      fundingClass: "payg",
+      fundingSourceId: "openrouter",
+      offerId: "offer",
+      labeled: false,
+      scoreFetchedAt: null,
+      offerFetchedAt: null,
+      ...partial,
+    });
+    const data: BubblePlotData = {
+      points: [
+        mk({ modelId: "acme/one", modelName: "One", priceUsdPer1m: 1, score: 50, lab: "Acme" }),
+        mk({ modelId: "acme/two", modelName: "Two", priceUsdPer1m: 2, score: 40, lab: "acme" }),
+        mk({ modelId: "acme/three", modelName: "Three", priceUsdPer1m: 3, score: 30, lab: "Acme" }),
+      ],
+      totalModels: 3,
+      unknownSpeedCount: 0,
+      omittedNoHeadlineScore: 0,
+      omittedNoFundableOffer: 0,
+      omittedFreeOnlyModels: 0,
+      omittedNoAvailablePrice: 0,
+      catalogGeneratedAt: FETCHED,
+      headlineScoreFetchedFrom: null,
+      headlineScoreFetchedTo: null,
+      selectedOfferFetchedFrom: null,
+      selectedOfferFetchedTo: null,
+    };
+    const svg = renderBubblePlotSvg(data);
+    expect(svg.match(/data-lab-legend="Acme"/g)).toHaveLength(1);
+    expect(svg.match(/data-lab-legend="acme"/g)).toBeNull();
+    const fillOf = (id: string) =>
+      svg.match(
+        new RegExp(`data-model-id="${id}"[\\s\\S]{0,800}?<circle [^>]*fill="([^"]+)"`),
+      )?.[1] ?? "";
+    expect(fillOf("acme/one")).toBe(fillOf("acme/two"));
+    expect(fillOf("acme/two")).toBe(fillOf("acme/three"));
+  });
+});
+
 describe("lab derivation and display-label shortening", () => {
   test("deriveLab prefers the colon prefix, then creator (as typed, ~ stripped), then the model-id prefix", () => {
     expect(deriveLab("Anthropic: Claude Fable 5.2", "anthropic/claude-fable-5.2")).toBe(
@@ -733,6 +1109,8 @@ describe("bubble SVG rendering", () => {
     // Frontier bubbles carry shortened display labels directly on the chart.
     expect(svg).toContain(">Claude Fable 5.2</text>");
     expect(svg).toContain(">Gemini-Y</text>");
+    // GPT-X is dominated and not a category lead: unlabelled under the
+    // pruned heuristic (OpenAI remains in the legend and bubble titles).
     expect(svg).not.toContain(">GPT-X</text>");
     expect(svg).not.toContain(">Anthropic: Claude Fable 5.2</text>");
     // Full model identity stays in the per-bubble title.
@@ -792,10 +1170,13 @@ describe("bubble SVG rendering", () => {
       points: [
         mk({ modelId: "lab/alpha", modelName: "Lab: Alpha", priceUsdPer1m: 1, score: 10 }),
         mk({ modelId: "lab/beta", modelName: "Lab: Beta", priceUsdPer1m: 2, score: 20 }),
-        // Dominated by Beta (pricier, lower scoring).
+        // Dominated by Beta (pricier, lower scoring): no label.
         mk({ modelId: "lab/gamma", modelName: "Lab: Gamma", priceUsdPer1m: 3, score: 15 }),
+        // Clearly dominated sole Other bubble: still no label without a
+        // frontier bubble or category lead (legend/title only).
+        mk({ modelId: "other/delta", modelName: "Other: Delta", priceUsdPer1m: 100, score: 5 }),
       ],
-      totalModels: 3,
+      totalModels: 4,
       unknownSpeedCount: 0,
       omittedNoHeadlineScore: 0,
       omittedNoFundableOffer: 0,
@@ -811,7 +1192,9 @@ describe("bubble SVG rendering", () => {
     expect(svg).toContain(">Alpha</text>");
     expect(svg).toContain(">Beta</text>");
     expect(svg).not.toContain(">Gamma</text>");
+    expect(svg).not.toContain(">Delta</text>");
     expect(svg).toContain('data-lab-legend="Lab"');
+    expect(svg).toContain('data-lab-legend="Other"');
   });
 });
 

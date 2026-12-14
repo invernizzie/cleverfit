@@ -95,7 +95,7 @@ function bubblePlotSection(data: BubblePlotData): string[] {
   return [
     "## Model landscape",
     "",
-    "Overview only — the category tables below remain authoritative. Each bubble is one model, positioned by the effective blended price of its selected best paid fundable offer (x, log scale; free offerings are excluded) and headline AA Intelligence Index (y); bubble area encodes speed and bubble colour identifies the lab. Pareto-frontier bubbles are labelled by shortened display name.",
+    "Overview only — the category tables below remain authoritative. Each bubble is one model, positioned by the effective blended price of its selected best paid fundable offer (x, log scale; free offerings are excluded) and headline AA Intelligence Index (y); bubble area encodes speed and bubble colour identifies the lab. Labelled bubbles — the Pareto frontier and category leads (each category's highest-ranked plotted model) — carry shortened display names coloured by lab; see the caption for the labelled total.",
     "",
     `![${bubblePlotAltText(data)}](${BUBBLE_PLOT_FILENAME})`,
     "",
@@ -523,7 +523,7 @@ function methodologySection(input: MarkdownInput): string[] {
     "- Report generation is offline over stored catalog data and makes no network requests.",
   );
   lines.push(
-    "- The model-landscape bubble plot (bubble-plot.svg) is generated offline from the same catalog: effective blended USD per 1M tokens for the selected best paid fundable offer (x, log scale; free offerings are excluded), headline AA Intelligence Index (y), speed (bubble area), and lab (bubble colour, per the legend). Models it cannot place — including models with only free fundable offers — are counted in its caption; hollow dashed bubbles have unknown speed and are not to scale, and Pareto-frontier bubbles are labelled by shortened display name.",
+    "- The model-landscape bubble plot (bubble-plot.svg) is generated offline from the same catalog: effective blended USD per 1M tokens for the selected best paid fundable offer (x, log scale; free offerings are excluded), headline AA Intelligence Index (y), speed (bubble area), and lab (bubble colour, per the legend). Models it cannot place — including models with only free fundable offers — are counted in its caption; hollow dashed bubbles have unknown speed and are not to scale. Labelled bubbles (by shortened display name, coloured by lab) are the Pareto frontier and category leads (each category's highest-ranked plotted model); the caption states how many bubbles are labelled in total.",
   );
   lines.push("");
   lines.push("Privacy:");

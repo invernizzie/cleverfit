@@ -46,13 +46,29 @@
  * - Colour: bubble fill colour deterministically identifies the lab (see the
  *   lab legend in the SVG; unknown-speed bubbles keep a white hollow fill and
  *   dashed stroke, coloured by lab stroke instead). Colour is never the only
- *   carrier of identity: every bubble's `<title>` names the full model.
- * - Labels: every Pareto-frontier bubble (no other plotted point is both no
- *   more expensive and no lower scoring, with at least one strict) is labelled
- *   directly on the chart, in addition to any caller-supplied category picks.
- *   Display labels strip a lab prefix before a colon when the remainder is
- *   non-empty (e.g. "Anthropic: Claude Fable 5.2" -> "Claude Fable 5.2", with
- *   the lab still readable from the bubble colour), then truncate as before.
+ *   carrier of identity: every bubble's `<title>` names the full model. Lab
+ *   identity is grouped case-insensitively (trimmed, lower-cased key via
+ *   `labGroupKey`) so casings arriving via colon prefix, creator, or provider
+ *   collapse into one legend entry and one colour; the display casing is
+ *   `canonicalLabCasing` of the group's plotted points — the most frequent
+ *   casing, ties broken lexicographically smallest.
+ * - Labels: labelled bubbles are the Pareto frontier (no other plotted point
+ *   is both no more expensive and no lower scoring, with at least one
+ *   strict) and category leads — each category's highest-ranked plotted
+ *   model (its top pick when plotted, otherwise the next ranked model that
+ *   is plotted) — plus any caller-supplied frontier pick. Keeping the set
+ *   to frontier + leads avoids label crowding; a lab with neither frontier
+ *   bubble nor category lead gets no label (it remains in the legend and in
+ *   bubble titles). Display labels strip a lab prefix before a colon when
+ *   the remainder is non-empty (e.g. "Anthropic: Claude Fable 5.2" -> "Claude
+ *   Fable 5.2", with the lab still readable from the bubble colour), then
+ *   truncate as before. Label text is coloured by the bubble's lab colour
+ *   darkened to at least 4.5:1 contrast against the white plot background
+ *   (`darkenForContrast`; derived from the lab stroke colour for hollow
+ *   unknown-speed bubbles), and placed adjacent to its bubble: above/below
+ *   with bounded collision stepping, start/end-anchored near the plot edges
+ *   rather than centre-clamped away from the bubble. Each label text
+ *   carries `data-label-for` with its model id.
  */
 
 import type { CleverfitConfig } from "../config/types";
@@ -128,8 +144,19 @@ export interface BubblePlotInput {
   config: CleverfitConfig;
   catalog: Catalog;
   profile: WorkloadProfile;
-  /** Model ids to label directly on the chart (e.g. frontier + category picks). */
+  /**
+   * Model ids to label directly on the chart (e.g. the frontier pick). The
+   * builder additionally labels Pareto-frontier bubbles and category leads.
+   */
   labeledModelIds?: Iterable<string>;
+  /**
+   * Ordered ranked model ids per category. The builder labels each
+   * category's highest-ranked *plotted* model: its top pick when plotted,
+   * otherwise the next ranked model that is plotted (e.g. past a free-only
+   * top pick the paid-only plot excludes). A category with no plotted pick
+   * labels none.
+   */
+  categoryRankedModelIds?: Iterable<Iterable<string>>;
 }
 
 /** Bubble radius in px. Area (pi * r^2) is proportional to speed. */
@@ -176,6 +203,106 @@ export function computeParetoFrontier<T extends { priceUsdPer1m: number; score: 
   );
 }
 
+function labOfPoint(point: BubblePoint): string {
+  return point.lab?.trim() ? point.lab : deriveLab(point.modelName, point.modelId);
+}
+
+/** Model ids of the Pareto-frontier points in `points`. */
+function frontierIdsOf(points: readonly BubblePoint[]): Set<string> {
+  return new Set(computeParetoFrontier(points).map((point) => point.modelId));
+}
+
+/**
+ * Visible labelled count: the frontier/categories-lead set. Builder flags
+ * (`labeled`) already include category leads and caller picks; frontier
+ * membership is recomputed so hand-built data counts the same way the
+ * renderer labels it.
+ */
+function countLabelledPoints(points: readonly BubblePoint[]): number {
+  const frontierIds = frontierIdsOf(points);
+  return points.filter(
+    (point) => point.labeled || point.onParetoFrontier || frontierIds.has(point.modelId),
+  ).length;
+}
+
+function parseHexColor(hex: string): { r: number; g: number; b: number } | null {
+  const match = /^#([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(hex.trim());
+  if (!match) return null;
+  const body = match[1] ?? "";
+  const full = body.length === 3 ? [...body].map((ch) => ch + ch).join("") : body;
+  const value = Number.parseInt(full, 16);
+  return { r: (value >> 16) & 0xff, g: (value >> 8) & 0xff, b: value & 0xff };
+}
+
+function hexToHsl(hex: string): { hue: number; saturation: number; lightness: number } | null {
+  const rgb = parseHexColor(hex);
+  if (!rgb) return null;
+  const r = rgb.r / 255;
+  const g = rgb.g / 255;
+  const b = rgb.b / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 2;
+  if (max === min) return { hue: 0, saturation: 0, lightness: lightness * 100 };
+  const delta = max - min;
+  const saturation = lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+  let hue: number;
+  if (max === r) hue = ((g - b) / delta + (g < b ? 6 : 0)) * 60;
+  else if (max === g) hue = ((b - r) / delta + 2) * 60;
+  else hue = ((r - g) / delta + 4) * 60;
+  return { hue, saturation: saturation * 100, lightness: lightness * 100 };
+}
+
+/** WCAG relative luminance of a `#rrggbb`/`#rgb` colour (NaN if unparseable). */
+function relativeLuminance(hex: string): number {
+  const rgb = parseHexColor(hex);
+  if (!rgb) return Number.NaN;
+  const linear = (channel: number) => {
+    const c = channel / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(rgb.r) + 0.7152 * linear(rgb.g) + 0.0722 * linear(rgb.b);
+}
+
+/** WCAG contrast ratio between two hex colours (1 = identical, 21 = black/white). */
+export function contrastRatio(a: string, b: string): number {
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  if (!Number.isFinite(la) || !Number.isFinite(lb)) return Number.NaN;
+  const lighter = Math.max(la, lb);
+  const darker = Math.min(la, lb);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * Darken a hex colour (HSL lightness stepping down 1 point at a time) until
+ * its contrast against `background` reaches `minRatio` (default WCAG AA 4.5:1
+ * for text). Colours already passing are returned unchanged (normalised to
+ * lowercase `#rrggbb`); unparseable input and black-on-white endpoints fall
+ * back safely. Used for lab-coloured label text on the white plot background.
+ */
+export function darkenForContrast(
+  hexColor: string,
+  background = "#ffffff",
+  minRatio = 4.5,
+): string {
+  const rgb = parseHexColor(hexColor);
+  if (!rgb) return hexColor;
+  const normalized = `#${[rgb.r, rgb.g, rgb.b]
+    .map((v) => v.toString(16).padStart(2, "0"))
+    .join("")}`;
+  if (contrastRatio(normalized, background) >= minRatio) return normalized;
+  const hsl = hexToHsl(normalized);
+  if (!hsl) return normalized;
+  let lightness = hsl.lightness;
+  while (lightness > 0) {
+    lightness = Math.max(0, lightness - 1);
+    const candidate = hslToHex(hsl.hue, hsl.saturation, lightness);
+    if (contrastRatio(candidate, background) >= minRatio) return candidate;
+  }
+  return "#000000";
+}
+
 function splitLabPrefix(modelName: string): { lab: string; rest: string } | null {
   const colon = modelName.indexOf(":");
   if (colon <= 0) return null;
@@ -208,6 +335,58 @@ export function deriveLab(
   const fallbackLab = fallback?.trim();
   if (fallbackLab) return fallbackLab;
   return "Unknown";
+}
+
+/** Case-insensitive lab identity key: trimmed and lower-cased. */
+export function labGroupKey(lab: string): string {
+  return lab.trim().toLowerCase();
+}
+
+/**
+ * Canonical display casing for one lab group: the most frequent trimmed
+ * casing among `labs`, ties broken by the lexicographically smallest.
+ * Empty input yields "Unknown".
+ */
+export function canonicalLabCasing(labs: Iterable<string>): string {
+  const counts = new Map<string, number>();
+  for (const raw of labs) {
+    const lab = raw.trim();
+    if (!lab) continue;
+    counts.set(lab, (counts.get(lab) ?? 0) + 1);
+  }
+  let best: string | null = null;
+  let bestCount = -1;
+  for (const [lab, count] of counts) {
+    if (
+      best === null ||
+      count > bestCount ||
+      (count === bestCount && compareStrings(lab, best) < 0)
+    ) {
+      best = lab;
+      bestCount = count;
+    }
+  }
+  return best ?? "Unknown";
+}
+
+/** Map from lab group key to canonical display casing over `points`. */
+function canonicalLabMap(
+  points: readonly BubblePoint[],
+  labOf: (point: BubblePoint) => string,
+): Map<string, string> {
+  const casingsByKey = new Map<string, string[]>();
+  for (const point of points) {
+    const lab = labOf(point).trim() || "Unknown";
+    const key = labGroupKey(lab);
+    const casings = casingsByKey.get(key) ?? [];
+    casings.push(lab);
+    casingsByKey.set(key, casings);
+  }
+  const canonical = new Map<string, string>();
+  for (const [key, casings] of casingsByKey) {
+    canonical.set(key, canonicalLabCasing(casings));
+  }
+  return canonical;
 }
 
 /**
@@ -405,12 +584,35 @@ export function buildBubblePlotData(input: BubblePlotInput): BubblePlotData {
     });
   }
 
-  // Every Pareto-frontier bubble (over the plotted paid points) is labelled
-  // directly on the chart, in addition to caller-supplied labeledModelIds.
-  const frontierIds = new Set(computeParetoFrontier(points).map((point) => point.modelId));
+  // Collapse lab casings (e.g. "anthropic" vs "Anthropic" from different
+  // sources) into one canonical lab per case-insensitive group, so the
+  // legend and colours see a single lab.
+  const canonicalByKey = canonicalLabMap(points, labOfPoint);
+  for (const point of points) {
+    const canonical = canonicalByKey.get(labGroupKey(labOfPoint(point)));
+    if (canonical) point.lab = canonical;
+  }
+
+  // Category picks: each category labels its highest-ranked plotted model
+  // (top pick when plotted, else the next ranked plotted model; a category
+  // with no plotted pick labels none).
+  const plottedIds = new Set(points.map((point) => point.modelId));
+  const extraLabelledIds = new Set(labeled);
+  for (const rankedIds of input.categoryRankedModelIds ?? []) {
+    for (const modelId of rankedIds) {
+      if (plottedIds.has(modelId)) {
+        extraLabelledIds.add(modelId);
+        break;
+      }
+    }
+  }
+
+  // Labelled bubbles (over the plotted paid points): the Pareto frontier
+  // and category leads, plus caller-supplied labeledModelIds (frontier pick).
+  const frontierIds = frontierIdsOf(points);
   for (const point of points) {
     point.onParetoFrontier = frontierIds.has(point.modelId);
-    if (point.onParetoFrontier) point.labeled = true;
+    if (point.onParetoFrontier || extraLabelledIds.has(point.modelId)) point.labeled = true;
   }
 
   const headlineRange = fetchedRange(points.map((point) => point.scoreFetchedAt));
@@ -441,7 +643,8 @@ function omittedTotal(data: BubblePlotData): number {
 }
 
 export function bubblePlotAltText(data: BubblePlotData): string {
-  return `Bubble plot of effective blended price in USD per 1M tokens (horizontal axis, log scale) versus headline AA Intelligence Index (vertical axis). Each bubble is one model coloured by lab; bubble area is proportional to speed in output tokens per second. ${data.points.length} models plotted, ${omittedTotal(data)} omitted.`;
+  const labelledCount = countLabelledPoints(data.points);
+  return `Bubble plot of effective blended price in USD per 1M tokens (horizontal axis, log scale) versus headline AA Intelligence Index (vertical axis). Each bubble is one model coloured by lab; bubble area is proportional to speed in output tokens per second. ${labelledCount} of ${data.points.length} bubbles are labelled (Pareto frontier and category leads). ${data.points.length} models plotted, ${omittedTotal(data)} omitted.`;
 }
 
 function formatFetchedRange(from: string | null, to: string | null): string {
@@ -454,6 +657,7 @@ function formatFetchedRange(from: string | null, to: string | null): string {
 export function bubblePlotCaption(data: BubblePlotData): string {
   const plotted = data.points.length;
   const frontierCount = computeParetoFrontier(data.points).length;
+  const labelledCount = countLabelledPoints(data.points);
   const omittedParts = [
     `${data.omittedNoHeadlineScore} with no headline AA Intelligence Index score`,
     `${data.omittedNoFundableOffer} with a headline score but no fundable offer`,
@@ -467,8 +671,8 @@ export function bubblePlotCaption(data: BubblePlotData): string {
       `Bubble area is proportional to speed in output tokens/s (legend references: 25, 100, and 400 tok/s); ` +
       `${data.unknownSpeedCount} plotted model(s) have unknown speed and are drawn as hollow dashed bubbles ` +
       `of a fixed size that is not to scale. ` +
-      `Bubble colour identifies the lab (see legend); ${frontierCount} Pareto-frontier model(s) and category picks ` +
-      `are labelled by shortened display name. ` +
+      `Bubble colour identifies the lab (see legend); ${labelledCount} bubble(s) are labelled in total by shortened display name: ` +
+      `the ${frontierCount} Pareto-frontier model(s) and category leads (each category's highest-ranked plotted model). ` +
       `Omitted: ${omittedParts.join("; ")}. ` +
       `Data: catalog generated ${data.catalogGeneratedAt}; headline AA scores fetched ` +
       `${formatFetchedRange(data.headlineScoreFetchedFrom, data.headlineScoreFetchedTo)}; ` +
@@ -575,7 +779,18 @@ function truncateLabel(name: string): string {
 interface LabColor {
   fill: string;
   stroke: string;
+  /** Label text colour for known-speed bubbles: fill darkened to >= 4.5:1 on white. */
+  labelFill: string;
+  /** Label text colour for hollow bubbles: stroke darkened to >= 4.5:1 on white. */
+  labelStroke: string;
 }
+
+const FALLBACK_LAB_COLOR: LabColor = {
+  fill: "#999999",
+  stroke: "#666666",
+  labelFill: darkenForContrast("#999999"),
+  labelStroke: darkenForContrast("#666666"),
+};
 
 function hslToHex(hue: number, saturation: number, lightness: number): string {
   const h = (((hue % 360) + 360) % 360) / 360;
@@ -609,9 +824,13 @@ function assignLabColors(labs: readonly string[]): Map<string, LabColor> {
   const colors = new Map<string, LabColor>();
   labs.forEach((lab, index) => {
     const hue = (index * 137.508) % 360;
+    const fill = hslToHex(hue, 65, 62);
+    const stroke = hslToHex(hue, 70, 34);
     colors.set(lab, {
-      fill: hslToHex(hue, 65, 62),
-      stroke: hslToHex(hue, 70, 34),
+      fill,
+      stroke,
+      labelFill: darkenForContrast(fill),
+      labelStroke: darkenForContrast(stroke),
     });
   });
   return colors;
@@ -638,11 +857,19 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
   const drawnPoints = data.points.filter(
     (point) => Number.isFinite(point.priceUsdPer1m) && point.priceUsdPer1m > 0,
   );
-  const labOf = (point: BubblePoint): string =>
+  const rawLabOf = (point: BubblePoint): string =>
     point.lab?.trim() ? point.lab : deriveLab(point.modelName, point.modelId);
+  // One canonical casing per case-insensitive lab group (hand-built data may
+  // carry several casings of the same lab; the builder already collapses).
+  const canonicalByKey = canonicalLabMap(drawnPoints, rawLabOf);
+  const labOf = (point: BubblePoint): string =>
+    canonicalByKey.get(labGroupKey(rawLabOf(point))) ?? rawLabOf(point);
   const labs = [...new Set(drawnPoints.map(labOf))].sort(compareStrings);
   const labColors = assignLabColors(labs);
-  const frontierIds = new Set(computeParetoFrontier(drawnPoints).map((point) => point.modelId));
+  const frontierIds = frontierIdsOf(drawnPoints);
+  const labelledCount = drawnPoints.filter(
+    (point) => point.labeled || point.onParetoFrontier || frontierIds.has(point.modelId),
+  ).length;
 
   // Lab legend layout (chips flow left-to-right, wrapping by row) is computed
   // up front so the SVG height can grow deterministically with the lab count.
@@ -684,7 +911,7 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
     `Omitted: ${data.omittedNoHeadlineScore} with no headline score, ${data.omittedNoFundableOffer} with no fundable offer, ` +
     `${data.omittedFreeOnlyModels ?? 0} with only free fundable offers, ` +
     `${data.omittedNoAvailablePrice} with no available positive effective price. ` +
-    `Pareto-frontier bubbles and category picks are labelled with shortened display names; ` +
+    `${labelledCount} bubbles are labelled in total with shortened display names: Pareto-frontier bubbles and category leads (each category's highest-ranked plotted model); ` +
     `every bubble names its full model and values in its title, with its lab in the legend. The report tables are authoritative.`;
 
   const lines: string[] = [];
@@ -723,12 +950,12 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
   // Bubbles (clipped to the plot area), in deterministic modelId order.
   lines.push(`<g clip-path="url(#bubble-plot-clip)">`);
   const labelLines: string[] = [];
-  const placedLabels: Array<{ x: number; y: number; halfWidth: number }> = [];
+  const placedLabels: Array<{ left: number; right: number; y: number }> = [];
   for (const point of drawnPoints) {
     const cx = xFor(point.priceUsdPer1m);
     const cy = yFor(point.score);
     const lab = labOf(point);
-    const labColor = labColors.get(lab) ?? { fill: "#999999", stroke: "#666666" };
+    const labColor = labColors.get(lab) ?? FALLBACK_LAB_COLOR;
     const speedText =
       point.speed !== null
         ? `speed ${point.speed.toFixed(1)} output tok/s`
@@ -757,12 +984,30 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
         ? point.displayLabel
         : shortenModelLabel(point.modelName);
       const halfWidth = (label.length * 6.1) / 2;
-      const minX = PLOT_LEFT + halfWidth;
-      const maxX = PLOT_RIGHT - halfWidth;
-      const labelX =
-        minX <= maxX ? Math.min(Math.max(cx, minX), maxX) : (PLOT_LEFT + PLOT_RIGHT) / 2;
+      const textWidth = halfWidth * 2;
+      // Anchor adjacent to the bubble: centred when it fits, otherwise
+      // start/end-anchored just beside the bubble near the plot edges, so
+      // the anchor stays within radius+6 horizontally of the bubble centre
+      // instead of being centre-clamped far away from it.
+      let anchor: "start" | "middle" | "end" = "middle";
+      let labelX = cx;
+      let boxLeft = cx - halfWidth;
+      let boxRight = cx + halfWidth;
+      if (cx - halfWidth < PLOT_LEFT) {
+        anchor = "start";
+        labelX = Math.min(cx + point.radiusPx + 6, PLOT_RIGHT - textWidth);
+        boxLeft = labelX;
+        boxRight = labelX + textWidth;
+      } else if (cx + halfWidth > PLOT_RIGHT) {
+        anchor = "end";
+        labelX = Math.max(cx - point.radiusPx - 6, PLOT_LEFT + textWidth);
+        boxRight = labelX;
+        boxLeft = labelX - textWidth;
+      }
       const aboveY = cy - point.radiusPx - 7;
       const belowY = cy + point.radiusPx + 16;
+      // Bounded collision stepping: candidates stay within radius+42 px
+      // vertically of the bubble centre.
       const candidates =
         aboveY < PLOT_TOP + 12
           ? [belowY, belowY + 13, belowY + 26, belowY + 39]
@@ -774,16 +1019,18 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
         const collides = placedLabels.some(
           (placed) =>
             Math.abs(placed.y - candidate) < 13 &&
-            Math.abs(placed.x - labelX) < placed.halfWidth + halfWidth - 2,
+            boxLeft < placed.right - 2 &&
+            placed.left < boxRight - 2,
         );
         if (!collides) {
           labelY = candidate;
           break;
         }
       }
-      placedLabels.push({ x: labelX, y: labelY, halfWidth });
+      placedLabels.push({ left: boxLeft, right: boxRight, y: labelY });
+      const labelColor = known ? labColor.labelFill : labColor.labelStroke;
       labelLines.push(
-        `<text x="${coord(labelX)}" y="${coord(labelY)}" font-family="sans-serif" font-size="11" fill="#111111" text-anchor="middle">${xmlEscape(label)}</text>`,
+        `<text data-label-for="${xmlEscape(point.modelId)}" x="${coord(labelX)}" y="${coord(labelY)}" font-family="sans-serif" font-size="11" fill="${labelColor}" text-anchor="${anchor}">${xmlEscape(label)}</text>`,
       );
     }
   }
@@ -862,7 +1109,7 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
       `<text x="${PLOT_LEFT}" y="${labLegendTitleY}" font-family="sans-serif" font-size="11" font-weight="bold" fill="#111111">Bubble colour = lab:</text>`,
     );
     for (const chip of labChips) {
-      const color = labColors.get(chip.lab) ?? { fill: "#999999", stroke: "#666666" };
+      const color = labColors.get(chip.lab) ?? FALLBACK_LAB_COLOR;
       lines.push(
         `<g data-lab-legend="${xmlEscape(chip.lab)}"><circle cx="${coord(chip.cx)}" cy="${coord(chip.cy)}" r="5" fill="${color.fill}" fill-opacity="0.55" stroke="${color.stroke}" stroke-width="1.2"/><text x="${coord(chip.cx + 11)}" y="${coord(chip.cy + 4)}" font-family="sans-serif" font-size="11" fill="#111111">${xmlEscape(chip.lab)}</text></g>`,
       );
