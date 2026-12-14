@@ -50,5 +50,3 @@ file — copies go stale. Get the current source of truth from:
 - Prices and speeds are point-in-time: refresh a stale report or
   disclose its age when relying on it.
 - No Cleverfit/current report → stop and say so; do not guess a model.
-- Cost-per-task and Pareto-frontier handling are not implemented in
-  the CLI yet; do not teach or invent them.

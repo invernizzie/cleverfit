@@ -40,7 +40,7 @@ Picking a model for a subagent or spawned session:
   the pick with its evidence: category, offer, and score/speed/price
   basis. A missing score or speed is unknown, never zero; prices and
   speeds are point-in-time. Agent skill:
-  .opencode/skills/cleverfit-model-selection/SKILL.md
+  https://github.com/invernizzie/cleverfit/blob/main/.opencode/skills/cleverfit-model-selection/SKILL.md
 
 cleverfit never routes requests or changes agent configuration. report and check work
 offline from stored snapshots. Secrets are read from environment variables named in

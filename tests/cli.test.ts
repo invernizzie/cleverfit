@@ -175,6 +175,9 @@ describe("CLI integration", () => {
     expect(help.stdout).toContain("Picking a model for a subagent or spawned session");
     expect(help.stdout).toContain("recommendations.json");
     expect(help.stdout).toContain("never zero");
+    expect(help.stdout).toContain(
+      "https://github.com/invernizzie/cleverfit/blob/main/.opencode/skills/cleverfit-model-selection/SKILL.md",
+    );
     expect(help.stdout).toContain(".opencode/skills/cleverfit-model-selection/SKILL.md");
     const version = runCli(["--version"], { HOME: dir });
     expect(version.exitCode).toBe(0);
