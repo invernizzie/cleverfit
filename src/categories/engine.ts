@@ -154,6 +154,17 @@ function isBatchLike(offer: CatalogOffer): boolean {
   return variant === "batch" || variant === "free" || offer.fundingClass === "free";
 }
 
+/**
+ * Batch (discounted bulk) offers are never category representatives. This
+ * reuses the frontier anchor's batch detection via offerVariant; unlike
+ * isBatchLike it does not treat free offers as batch-like, because free
+ * offers are legitimate representatives (the free category consists of them)
+ * while the anchor excludes them only to find a paid standard offer.
+ */
+function isBatchOffer(offer: CatalogOffer): boolean {
+  return offerVariant(offer)?.toLowerCase() === "batch";
+}
+
 function computeFrontier(
   config: CleverfitConfig,
   catalog: Catalog,
@@ -560,11 +571,19 @@ function comparePriceValues(a: number, b: number): number {
   return a - b;
 }
 
-/** Representative-offer order: funding order, then effective price, then offer id. */
+/**
+ * Representative-offer order. By default: funding order, then effective
+ * price, then offer id. When rank_by_funding is false, funding class is
+ * not a ranking key, so the representative is simply the lowest effective
+ * price (unavailable last), then offer id. Batch offers never reach this
+ * comparison: callers exclude them before choosing a representative.
+ */
 function compareRepresentative(category: CategoryConfig, a: Candidate, b: Candidate): number {
-  const fundingDelta =
-    fundingIndexOf(category, a.fundingClass) - fundingIndexOf(category, b.fundingClass);
-  if (fundingDelta !== 0) return fundingDelta;
+  if (category.rankByFunding !== false) {
+    const fundingDelta =
+      fundingIndexOf(category, a.fundingClass) - fundingIndexOf(category, b.fundingClass);
+    if (fundingDelta !== 0) return fundingDelta;
+  }
   const priceDelta = comparePriceValues(effectiveOf(a), effectiveOf(b));
   if (priceDelta !== 0) return priceDelta;
   return compareStrings(a.offer.id, b.offer.id);
@@ -577,6 +596,9 @@ function representativePerModelVariant(
 ): Candidate[] {
   const byModelVariant = new Map<string, Candidate>();
   for (const candidate of candidates) {
+    // Batch offers are never representatives; a (model, variant) whose
+    // offers in this category are all batch produces no ranked entry.
+    if (isBatchOffer(candidate.offer)) continue;
     const key = modelVariantKey(candidate.model.id, candidate.score.variant);
     const existing = byModelVariant.get(key);
     if (!existing || compareRepresentative(category, candidate, existing) < 0) {
@@ -618,6 +640,50 @@ function compareCandidates(a: Candidate, b: Candidate, selection: string): numbe
     compareStrings(a.score.variant ?? "", b.score.variant ?? "") ||
     compareStrings(a.offer.id, b.offer.id)
   );
+}
+
+/**
+ * Relative shortfall on a near-miss candidate's one failing dimension, for
+ * closeness ranking: score (floor - score) / floor, price
+ * (price - ceiling) / ceiling, speed (floor - speed) / floor, context
+ * (minimum - actual) / minimum. Returns null when the shortfall is not
+ * measurable — a missing score/speed/context value, an unavailable price,
+ * a non-positive floor/ceiling, or a binary failure (features,
+ * constraints) — which sorts after every numeric miss.
+ */
+function nearMissDistance(
+  candidate: Candidate,
+  failure: Failure,
+  thresholds: CategoryThresholds,
+): number | null {
+  const finite = (value: number): number | null => (Number.isFinite(value) ? value : null);
+  switch (failure.dimension) {
+    case "score": {
+      const floor = thresholds.minScore;
+      const score = candidate.score.score;
+      if (floor === null || floor <= 0 || score === null) return null;
+      return finite((floor - score) / floor);
+    }
+    case "price": {
+      const ceiling = thresholds.resolvedCeilingUsd;
+      if (!candidate.price.available || ceiling === null || ceiling <= 0) return null;
+      return finite((candidate.price.effective.blended - ceiling) / ceiling);
+    }
+    case "speed": {
+      const floor = thresholds.minSpeed;
+      const speed = candidate.score.speed;
+      if (floor === null || floor <= 0 || speed === null) return null;
+      return finite((floor - speed) / floor);
+    }
+    case "context": {
+      const minimum = thresholds.minContext;
+      const actual = candidate.model.contextWindow;
+      if (minimum === null || minimum <= 0 || actual === null || actual === undefined) return null;
+      return finite((minimum - actual) / minimum);
+    }
+    default:
+      return null;
+  }
 }
 
 function constraintsFor(offer: CatalogOffer): string[] {
@@ -834,6 +900,13 @@ export function evaluateCategories(
     }
 
     const rankedCandidates = representativePerModelVariant(eligible, category).sort((a, b) => {
+      if (category.rankByFunding === false) {
+        // Opted out: the selection strategy is primary (for best_score and
+        // best_score_under_ceiling: score desc, price asc, speed desc), then
+        // model id, variant, and offer id — funding class appears nowhere.
+        // Unscored candidates sort last (score is -Infinity in the comparator).
+        return compareCandidates(a, b, category.selection);
+      }
       const fundingDelta =
         fundingIndexOf(category, a.fundingClass) - fundingIndexOf(category, b.fundingClass);
       if (fundingDelta !== 0) return fundingDelta;
@@ -861,6 +934,9 @@ export function evaluateCategories(
     const nearMissByModelVariant = new Map<string, { candidate: Candidate; failure: Failure }>();
     for (const item of excluded) {
       if (item.failures.length !== 1) continue;
+      // Batch offers are never near-miss representatives either; a model
+      // whose only one-failure offers are batch has no near-miss entry.
+      if (isBatchOffer(item.candidate.offer)) continue;
       const key = modelVariantKey(item.candidate.model.id, item.candidate.score.variant);
       if (rankedVariantKeys.has(key)) continue;
       const failure = item.failures[0];
@@ -872,15 +948,22 @@ export function evaluateCategories(
     }
     const alternatives: CategoryAlternative[] = [...nearMissByModelVariant.values()]
       .sort((a, b) => {
-        const fundingDelta =
-          fundingIndexOf(category, a.candidate.fundingClass) -
-          fundingIndexOf(category, b.candidate.fundingClass);
-        if (fundingDelta !== 0) return fundingDelta;
-        const priceDelta = comparePriceValues(effectiveOf(a.candidate), effectiveOf(b.candidate));
-        if (priceDelta !== 0) return priceDelta;
+        // Closeness first, in every category and both ranking modes:
+        // smallest relative shortfall on the failing dimension wins, and
+        // misses with no measurable shortfall (missing value, unavailable
+        // price, binary failure) follow all numeric misses.
+        const aDistance = nearMissDistance(a.candidate, a.failure, thresholds);
+        const bDistance = nearMissDistance(b.candidate, b.failure, thresholds);
+        if (aDistance !== null && bDistance !== null) {
+          if (aDistance !== bDistance) return aDistance - bDistance;
+        } else if (aDistance !== bDistance) {
+          return aDistance === null ? 1 : -1;
+        }
         const aScore = a.candidate.score.score ?? Number.NEGATIVE_INFINITY;
         const bScore = b.candidate.score.score ?? Number.NEGATIVE_INFINITY;
         if (aScore !== bScore) return bScore - aScore;
+        const priceDelta = comparePriceValues(effectiveOf(a.candidate), effectiveOf(b.candidate));
+        if (priceDelta !== 0) return priceDelta;
         const aSpeed = a.candidate.score.speed ?? Number.NEGATIVE_INFINITY;
         const bSpeed = b.candidate.score.speed ?? Number.NEGATIVE_INFINITY;
         if (aSpeed !== bSpeed) return bSpeed - aSpeed;
@@ -912,6 +995,7 @@ export function evaluateCategories(
       name: category.name,
       intendedUse: category.intendedUse,
       fundingOrder: [...category.funding],
+      rankByFunding: category.rankByFunding,
       selection: category.selection,
       thresholds,
       ranked: ranked.slice(0, category.maxResults),

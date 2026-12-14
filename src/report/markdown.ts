@@ -130,7 +130,9 @@ function categorySection(
   lines.push(`## ${markdownInline(category.name)} — ${markdownInline(category.intendedUse)}`);
   lines.push("");
   lines.push(
-    `Funding order: ${category.fundingOrder.map((value) => `\`${value}\``).join(" → ")} · Selection: \`${category.selection}\` · Qualifying: ${category.qualifyingCount}`,
+    category.rankByFunding === false
+      ? `Funding classes: ${category.fundingOrder.map((value) => `\`${value}\``).join(", ")} (eligibility only) · Selection: \`${category.selection}\` (primary) · Qualifying: ${category.qualifyingCount}`
+      : `Funding order: ${category.fundingOrder.map((value) => `\`${value}\``).join(" → ")} · Selection: \`${category.selection}\` · Qualifying: ${category.qualifyingCount}`,
   );
   lines.push("");
   const ceiling = category.thresholds.resolvedCeilingUsd;
@@ -487,6 +489,10 @@ function coverageSection(coverage: CoverageReport, config: CleverfitConfig): str
 function methodologySection(input: MarkdownInput): string[] {
   const { recommendations, profile, config } = input;
   const lines: string[] = ["## Methodology", ""];
+  const optedOutNames = recommendations.categories
+    .filter((category) => category.rankByFunding === false)
+    .map((category) => markdownInline(category.name));
+  const optedOutList = optedOutNames.join(", ");
   lines.push(
     "cleverfit is an advisory analysis tool. It does not route requests, choose a model per request, call a model provider, or change any agent configuration.",
   );
@@ -497,7 +503,11 @@ function methodologySection(input: MarkdownInput): string[] {
     `- All prices are USD per 1M tokens. The blended price is computed from the configured workload shares (${(profile.shares.input * 100).toFixed(1)}% input, ${(profile.shares.output * 100).toFixed(1)}% output, ${(profile.shares.cacheRead * 100).toFixed(1)}% cache read, ${(profile.shares.cacheWrite * 100).toFixed(1)}% cache write); no provider-published blend is assumed.`,
   );
   lines.push(
-    `- Funding order: ${config.funding.order.join(" → ")}. Priority applies only after a candidate meets the category's capability and eligibility criteria.`,
+    `- Funding order: ${config.funding.order.join(" → ")}. Priority applies only after a candidate meets the category's capability and eligibility criteria.${
+      optedOutNames.length > 0
+        ? ` Categories that opt out of funding ranking (${optedOutList}) use funding class as eligibility only there — it is not a ranking key in those categories.`
+        : ""
+    }`,
   );
   lines.push(`- ${markdownInline(fundingCoverage(config))}`);
   lines.push(
@@ -513,16 +523,22 @@ function methodologySection(input: MarkdownInput): string[] {
     "- Context tiers are selected from the profile's context p95. Time-of-day multipliers default to the base price unless the profile carries a peak share; the peak factor is shown when one exists.",
   );
   lines.push(
-    "- Relative ceilings use the frontier's published list-price blend by default. Ranking still prefers free and already-paid subscription offers by funding order.",
+    optedOutNames.length > 0
+      ? `- Relative ceilings use the frontier's published list-price blend by default. Ranking still prefers free and already-paid subscription offers by funding order, except in ${optedOutList}, which rank by their selection strategy first.`
+      : "- Relative ceilings use the frontier's published list-price blend by default. Ranking still prefers free and already-paid subscription offers by funding order.",
   );
   lines.push("");
   lines.push("Ranking:");
   lines.push("");
   lines.push(
-    "- Within a category, eligible candidates from every funding class are pooled and ranked together: funding order first (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category selection strategy, then model id, reasoning variant, and offer id. One ranked entry per (model, reasoning variant) at the shared offer price, using its representative offer by funding order and price; each reasoning variant is ranked as its own entry. Tie-breaks are deterministic.",
+    `- Within a category, eligible candidates from every funding class are pooled and ranked together: funding order first (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category selection strategy, then model id, reasoning variant, and offer id. One ranked entry per (model, reasoning variant) at the shared offer price, using its representative offer by funding order and price; each reasoning variant is ranked as its own entry. Batch offers are never category representatives: the representative is the best non-batch offer, and a (model, reasoning variant) with only batch offers has no ranked or near-miss entry. Tie-breaks are deterministic.${
+      optedOutNames.length > 0
+        ? ` Categories that opt out of funding ranking (${optedOutList}) instead rank by the category selection strategy first — for best_score and best_score_under_ceiling, score descending, then effective blended price, then speed — then model id, reasoning variant, and offer id; funding class is not a ranking key there and their representative offer is the lowest effective price.`
+        : ""
+    }`,
   );
   lines.push(
-    "- Models failing exactly one criterion are listed as near misses (one criterion short), with the failing dimension; a (model, reasoning variant) entry already ranked is not repeated there.",
+    "- Models failing exactly one criterion are listed as near misses (one criterion short), ordered by relative shortfall on the failing dimension — score, price, speed, or context — closest first; misses with a missing value, an unavailable price, or a binary (feature/constraint) failure follow numeric misses, with score descending, then effective price, then speed as tie-breaks; a (model, reasoning variant) entry already ranked is not repeated there, with the failing dimension named.",
   );
   lines.push(
     "- The same snapshots and configuration produce the same recommendations and ordering; only timestamps and output paths change.",

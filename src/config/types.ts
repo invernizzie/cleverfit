@@ -93,6 +93,7 @@ export interface CategoryConfig {
   name: string;
   intendedUse: string;
   funding: FundingType[];
+  rankByFunding: boolean;
   selection: SelectionStrategy;
   maxResults: number;
   minScore: number | "median_fundable_paid" | null;

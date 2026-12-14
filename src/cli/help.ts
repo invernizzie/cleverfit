@@ -33,8 +33,9 @@ Picking a model for a subagent or spawned session:
   missing. Read the latest recommendations.json instead of picking from
   memory or a cached ranking. Map the task to a category by difficulty
   and volume using the report's category definitions, then take the
-  ranked offer for that category, respecting the configured funding
-  order. Before spawning, verify the provider and source-native offer
+  ranked offer for that category, respecting its configured ranking
+  (funding order, or selection-first when it opts out). Before spawning,
+  verify the provider and source-native offer
   id exist in the target runtime's current model catalog — a free
   Console variant is not a paid plan model with a similar name. Record
   the pick with its evidence: category, offer, and score/speed/price

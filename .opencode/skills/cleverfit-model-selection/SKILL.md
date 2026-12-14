@@ -35,7 +35,10 @@ file — copies go stale. Get the current source of truth from:
    category's `intendedUse` in the report (e.g. everyday work →
    `workhorse`; hard review/escalation → near-`frontier`).
 4. **Take the ranked offer** for that category, in order, respecting
-   the configured funding order. Do not reorder by remembered price.
+   its configured ranking: funding order by default, or
+   selection-strategy-first (score, then price, then speed) when the
+   category sets `rank_by_funding: false`. Do not reorder by
+   remembered price.
 5. **Verify before spawning:** the provider and source-native offer id
    must exist in the target runtime's current model catalog. A free
    Console variant is not a paid plan model with a similar name; if the

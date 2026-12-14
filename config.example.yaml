@@ -118,6 +118,14 @@ workloads:
 # "median_fundable_paid" (median score of scored fundable subscription/PAYG
 # offers). A category with no score criterion keeps unscored models eligible and
 # sorts them after scored models.
+#
+# rank_by_funding defaults to true: categories rank by funding order, then
+# effective price, then the selection strategy, and a model's representative
+# offer is chosen by funding order then price. Set it to false to make funding
+# classes an eligibility allow-list only: the selection strategy is primary
+# (for best_score/best_score_under_ceiling: score, then price, then speed),
+# the representative offer is the lowest effective price. Batch offers are
+# never category representatives.
 categories:
   - id: free
     name: Free
@@ -145,13 +153,14 @@ categories:
     name: Almost-frontier
     intended_use: "Near-frontier capability at a fraction of the frontier cost"
     funding: [free, subscription, payg]
+    rank_by_funding: false      # score first; funding class is eligibility only, not a ranking key
     selection: best_score_under_ceiling
     min_score: null
     min_speed: 30
     min_rate_limit_rpm: null
     max_results: 10
-    score_delta: 25             # score floor = max(frontier - delta, frontier * fraction); 62 - 25 = 37 for the pinned benchmark
-    score_fraction: 0.59        # 62 * 0.59 = 36.58, below the delta term, so the floor is exactly 37
+    score_delta: 22             # score floor = max(frontier - delta, frontier * fraction); 62 - 22 = 40 for the pinned benchmark
+    score_fraction: 0.59        # 62 * 0.59 = 36.58, below the delta term, so the floor is exactly 40
     cost_ceiling:
       kind: fraction_of_frontier
       ratio: 0.12               # fraction of the frontier benchmark's published list-price blend
