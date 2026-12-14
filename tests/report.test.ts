@@ -26,14 +26,18 @@ describe("report output", () => {
     const svg = readFileSync(result.bubblePlotPath, "utf8");
     expect(svg.startsWith(`<?xml version="1.0" encoding="UTF-8"?>`)).toBe(true);
     expect(svg).toContain('data-model-id="acme/go-model"');
-    expect(svg).toContain('data-model-id="acme/free-model"');
+    // Free-only models are excluded from the paid bubble plot.
+    expect(svg).not.toContain('data-model-id="acme/free-model"');
     expect(svg).toContain('data-model-id="acme/or-only"');
+    expect(svg.toLowerCase()).not.toContain("asinh");
     expect(svg).not.toContain("<script");
     const markdown = readFileSync(result.reportPath, "utf8");
     expect(markdown).toContain("## Model landscape");
     expect(markdown).toContain("](bubble-plot.svg)");
     expect(markdown).toContain("Bubble plot of effective blended price in USD per 1M tokens");
-    expect(markdown).toContain("(x, asinh scale with a $0.10 knee");
+    expect(markdown).toContain("(x, log scale");
+    expect(markdown).not.toContain("asinh");
+    expect(markdown).toContain("only free fundable offers (free offerings are excluded");
     expect(markdown).toContain("headline AA Intelligence Index (y)");
     expect(markdown).toContain("USD per 1M tokens");
     expect(markdown).toContain("catalog generated 2026-01-02T00:00:00Z");
