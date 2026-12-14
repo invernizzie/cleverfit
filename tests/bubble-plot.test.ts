@@ -11,8 +11,11 @@ import {
   computeParetoFrontier,
   computePriceScale,
   deriveLab,
+  distanceToFrontier,
   HEADLINE_SCORE_NAME,
   log10ToPrice,
+  NEAR_FRONTIER_MAX_PRICE_PREMIUM_RATIO,
+  NEAR_FRONTIER_MAX_SCORE_SHORTFALL_POINTS,
   niceStep,
   priceScaleValue,
   radiusForSpeed,
@@ -539,6 +542,154 @@ describe("Pareto frontier computation", () => {
   });
 });
 
+describe("near-frontier labelling", () => {
+  const pt = (modelId: string, priceUsdPer1m: number, score: number) => ({
+    modelId,
+    priceUsdPer1m,
+    score,
+  });
+
+  test("band constants are 5 score points and a 2x price premium", () => {
+    expect(NEAR_FRONTIER_MAX_SCORE_SHORTFALL_POINTS).toBe(5);
+    expect(NEAR_FRONTIER_MAX_PRICE_PREMIUM_RATIO).toBe(2);
+  });
+
+  test("distance to the frontier is 0 on the frontier and rises with shortfall and premium", () => {
+    const cheap = pt("f-cheap", 1, 50);
+    const frontier = [cheap, pt("f-top", 10, 60)];
+    expect(distanceToFrontier(cheap, frontier)).toBe(0);
+    // Dominated by f-cheap: 3 points behind at 1.5x the price.
+    const near = pt("near", 1.5, 47);
+    expect(distanceToFrontier(near, frontier)).toBeCloseTo(0.6, 6);
+    // Exactly at the band edge on both dimensions (5 points behind at 2x).
+    const edge = pt("edge", 2, 45);
+    expect(distanceToFrontier(edge, frontier)).toBeCloseTo(1, 6);
+    // One point farther at the same price is strictly farther than the edge.
+    const outside = pt("outside", 2, 44);
+    expect(distanceToFrontier(outside, frontier)).toBeGreaterThan(1);
+    expect(distanceToFrontier(outside, frontier)).toBeGreaterThan(
+      distanceToFrontier(edge, frontier),
+    );
+    expect(distanceToFrontier(edge, frontier)).toBeGreaterThan(distanceToFrontier(near, frontier));
+    // Price-driven edge: 1 point behind f-top at exactly 2x its price.
+    const priceEdge = pt("price-edge", 20, 59);
+    expect(distanceToFrontier(priceEdge, frontier)).toBeCloseTo(1, 6);
+    // A clearly dominated point is much farther than every near point.
+    const far = pt("far", 20, 30);
+    expect(distanceToFrontier(far, frontier)).toBeGreaterThan(
+      distanceToFrontier(outside, frontier),
+    );
+  });
+
+  // One catalog pinning band inclusion/exclusion at the edge (all in the
+  // frontier lab, so the per-lab guarantee cannot rescue them) and the
+  // per-lab guarantee for labs with no frontier or in-band point, including
+  // each tie-break level: distance, then score, then price, then model id.
+  // Effective prices are input x 1.055, so input ratios are price ratios.
+  function nearFrontierCatalog(): Catalog {
+    const entries: Array<[string, string, number, number]> = [
+      ["frontierlab/cheap", "FrontierLab: Cheap Frontier", 1, 50],
+      ["frontierlab/mid", "FrontierLab: Mid Frontier", 5, 55],
+      ["frontierlab/top", "FrontierLab: Top Frontier", 10, 60],
+      ["frontierlab/near", "FrontierLab: Near", 1.5, 47],
+      ["frontierlab/edge", "FrontierLab: Edge", 2, 45],
+      ["frontierlab/just-outside", "FrontierLab: Just Outside", 2, 44],
+      ["frontierlab/far", "FrontierLab: Far", 20, 30],
+      // Closest to the frontier wins for the lab even with the lower score:
+      // distance 1.2 (6 points behind the cheap frontier point at 1.2x)
+      // beats 1.68 (behind the mid frontier point at 3.2x the price).
+      ["onlylab/winner", "OnlyLab: Winner", 1.2, 44],
+      ["onlylab/loser", "OnlyLab: Loser", 16, 49],
+      // Equal distance (4), higher score wins over lower price.
+      ["tiescorelab/winner", "TieScoreLab: Winner", 160, 59],
+      ["tiescorelab/loser", "TieScoreLab: Loser", 2, 30],
+      // Equal distance (2) and score, lower price wins.
+      ["tiepricelab/winner", "TiePriceLab: Winner", 1.5, 40],
+      ["tiepricelab/loser", "TiePriceLab: Loser", 4, 40],
+      // Identical price and score: lower model id wins.
+      ["tieidlab/aaa", "TieIdLab: Aaa", 2, 35],
+      ["tieidlab/bbb", "TieIdLab: Bbb", 2, 35],
+    ];
+    return catalog({
+      models: entries.map(([id, name]) => model(id, name)),
+      offers: entries.map(([id, , input]) => paygOffer(`openrouter/${id}/openrouter`, id, input)),
+      scores: entries.map(([id, , , score]) => headline(id, score, 25)),
+    });
+  }
+
+  test("builder labels in-band points, labels the closest point per lab, and leaves farther same-lab points unlabelled", () => {
+    const data = build(nearFrontierCatalog());
+    const byId = new Map(data.points.map((point) => [point.modelId, point]));
+    const labelled = (id: string) => byId.get(id)?.labeled;
+    const distance = (id: string) => byId.get(id)?.frontierDistance ?? Number.NaN;
+
+    // Frontier points stay labelled with distance 0.
+    for (const id of ["frontierlab/cheap", "frontierlab/mid", "frontierlab/top"]) {
+      expect(byId.get(id)?.onParetoFrontier).toBe(true);
+      expect(labelled(id)).toBe(true);
+      expect(distance(id)).toBe(0);
+    }
+    // Nearer points rank ahead of farther ones, with the band edge included.
+    expect(distance("frontierlab/near")).toBeCloseTo(0.6, 6);
+    expect(labelled("frontierlab/near")).toBe(true);
+    expect(distance("frontierlab/edge")).toBeCloseTo(1, 6);
+    expect(labelled("frontierlab/edge")).toBe(true);
+    expect(distance("frontierlab/just-outside")).toBeGreaterThan(1);
+    expect(labelled("frontierlab/just-outside")).toBe(false);
+    expect(distance("frontierlab/far")).toBeGreaterThan(distance("frontierlab/just-outside"));
+    expect(labelled("frontierlab/far")).toBe(false);
+
+    // Per-lab guarantee: exactly the closest point of each frontier-less lab.
+    for (const [winner, loser] of [
+      ["onlylab/winner", "onlylab/loser"],
+      ["tiescorelab/winner", "tiescorelab/loser"],
+      ["tiepricelab/winner", "tiepricelab/loser"],
+      ["tieidlab/aaa", "tieidlab/bbb"],
+    ] as const) {
+      expect(labelled(winner)).toBe(true);
+      expect(labelled(loser)).toBe(false);
+    }
+    expect(distance("onlylab/winner")).toBeLessThan(distance("onlylab/loser"));
+    expect(distance("tiescorelab/winner")).toBeCloseTo(distance("tiescorelab/loser"), 6);
+    expect(distance("tiepricelab/winner")).toBeCloseTo(distance("tiepricelab/loser"), 6);
+    expect(distance("tieidlab/aaa")).toBeCloseTo(distance("tieidlab/bbb"), 6);
+
+    // Every lab present has at least one labelled bubble, and not every
+    // bubble is labelled: 3 frontier + 2 in-band + 4 lab winners = 9 of 15.
+    const labs = new Set(data.points.map((point) => point.lab));
+    for (const lab of labs) {
+      expect(data.points.some((point) => point.lab === lab && point.labeled)).toBe(true);
+    }
+    expect(data.points.filter((point) => point.labeled)).toHaveLength(9);
+    expect(data.points.filter((point) => !point.labeled)).toHaveLength(6);
+  });
+
+  test("caption and alt text state the expanded labelling rule and the labelled total", () => {
+    const data = build(nearFrontierCatalog());
+    const caption = bubblePlotCaption(data);
+    expect(caption).toContain("9 bubble(s) are labelled in total");
+    expect(caption).toContain("near-frontier");
+    expect(caption).toContain("5 score points");
+    expect(caption).toContain("2x price premium");
+    expect(caption).toContain("closest-to-frontier model for each lab");
+    expect(caption).toContain("3 Pareto-frontier model(s)");
+    const alt = bubblePlotAltText(data);
+    expect(alt).toContain("9 of 15 bubbles are labelled");
+    expect(alt).toContain("near-frontier band");
+    expect(alt).toContain("closest-to-frontier bubble per lab");
+    const svg = renderBubblePlotSvg(data);
+    expect(svg).toContain("9 bubbles are labelled in total");
+    expect(svg).toContain("near-frontier bubbles (within 5 score points and a 2x price premium");
+    expect(svg).toContain("closest-to-frontier bubble for each lab");
+    // In-band and per-lab labels render shortened; unlabelled bubbles do not.
+    expect(svg).toContain(">Near</text>");
+    expect(svg).toContain(">Edge</text>");
+    expect(svg).not.toContain(">Just Outside</text>");
+    expect(svg).not.toContain(">Far</text>");
+    expect(svg).toContain(">Winner</text>");
+  });
+});
+
 describe("lab derivation and display-label shortening", () => {
   test("deriveLab prefers the colon prefix, then creator (as typed, ~ stripped), then the model-id prefix", () => {
     expect(deriveLab("Anthropic: Claude Fable 5.2", "anthropic/claude-fable-5.2")).toBe(
@@ -733,7 +884,9 @@ describe("bubble SVG rendering", () => {
     // Frontier bubbles carry shortened display labels directly on the chart.
     expect(svg).toContain(">Claude Fable 5.2</text>");
     expect(svg).toContain(">Gemini-Y</text>");
-    expect(svg).not.toContain(">GPT-X</text>");
+    // GPT-X is dominated and outside the near-frontier band, but it is the
+    // only OpenAI bubble, so the per-lab guarantee labels it.
+    expect(svg).toContain(">GPT-X</text>");
     expect(svg).not.toContain(">Anthropic: Claude Fable 5.2</text>");
     // Full model identity stays in the per-bubble title.
     expect(svg).toContain("<title>Anthropic: Claude Fable 5.2 — AA Intelligence Index 60.00");
@@ -792,10 +945,14 @@ describe("bubble SVG rendering", () => {
       points: [
         mk({ modelId: "lab/alpha", modelName: "Lab: Alpha", priceUsdPer1m: 1, score: 10 }),
         mk({ modelId: "lab/beta", modelName: "Lab: Beta", priceUsdPer1m: 2, score: 20 }),
-        // Dominated by Beta (pricier, lower scoring).
+        // Dominated by Beta (pricier, lower scoring) but exactly at the
+        // near-frontier band edge (5 points behind, 1.5x the price).
         mk({ modelId: "lab/gamma", modelName: "Lab: Gamma", priceUsdPer1m: 3, score: 15 }),
+        // Clearly dominated and outside the band, but the only Other bubble,
+        // so the per-lab guarantee labels it.
+        mk({ modelId: "other/delta", modelName: "Other: Delta", priceUsdPer1m: 100, score: 5 }),
       ],
-      totalModels: 3,
+      totalModels: 4,
       unknownSpeedCount: 0,
       omittedNoHeadlineScore: 0,
       omittedNoFundableOffer: 0,
@@ -810,8 +967,10 @@ describe("bubble SVG rendering", () => {
     const svg = renderBubblePlotSvg(data);
     expect(svg).toContain(">Alpha</text>");
     expect(svg).toContain(">Beta</text>");
-    expect(svg).not.toContain(">Gamma</text>");
+    expect(svg).toContain(">Gamma</text>");
+    expect(svg).toContain(">Delta</text>");
     expect(svg).toContain('data-lab-legend="Lab"');
+    expect(svg).toContain('data-lab-legend="Other"');
   });
 });
 

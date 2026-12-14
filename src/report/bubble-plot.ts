@@ -47,12 +47,37 @@
  *   lab legend in the SVG; unknown-speed bubbles keep a white hollow fill and
  *   dashed stroke, coloured by lab stroke instead). Colour is never the only
  *   carrier of identity: every bubble's `<title>` names the full model.
- * - Labels: every Pareto-frontier bubble (no other plotted point is both no
- *   more expensive and no lower scoring, with at least one strict) is labelled
- *   directly on the chart, in addition to any caller-supplied category picks.
- *   Display labels strip a lab prefix before a colon when the remainder is
- *   non-empty (e.g. "Anthropic: Claude Fable 5.2" -> "Claude Fable 5.2", with
- *   the lab still readable from the bubble colour), then truncate as before.
+ * - Labels: labelled bubbles are the Pareto frontier (no other plotted point
+ *   is both no more expensive and no lower scoring, with at least one
+ *   strict), non-frontier points in the near-frontier band, the
+ *   closest-to-frontier bubble of each lab, and any caller-supplied category
+ *   picks. Display labels strip a lab prefix before a colon when the
+ *   remainder is non-empty (e.g. "Anthropic: Claude Fable 5.2" -> "Claude
+ *   Fable 5.2", with the lab still readable from the bubble colour), then
+ *   truncate as before.
+ *
+ *   Near-frontier closeness is dominance-based: for a non-frontier point P
+ *   only frontier points F that dominate P (F no pricier and no lower
+ *   scoring) count, and
+ *     distance(P) = min over such F of
+ *       max((F.score - P.score) / 5,
+ *           log10(P.price / F.price) / log10(2)).
+ *   The two terms normalize the plot's two axes by the band constants
+ *   (`NEAR_FRONTIER_MAX_SCORE_SHORTFALL_POINTS` = 5 score points,
+ *   `NEAR_FRONTIER_MAX_PRICE_PREMIUM_RATIO` = 2, i.e. 0.301 decades on the
+ *   log price axis), so score points and price decades become comparable;
+ *   taking the max means a point is near only when it is close on BOTH axes
+ *   — just behind the frontier staircase — not merely cheap-and-weak or
+ *   strong-and-pricey. Distance <= 1 is in the band (at most 5 points behind
+ *   and at most 2x the price of a dominating frontier point); frontier
+ *   points have distance 0. Five points is a small but visible Intelligence
+ *   Index gap and 2x is a third of a decade on the log axis, which keeps the
+ *   band to the closest fringe instead of labelling every bubble.
+ *   Per-lab guarantee: each lab's closest-to-frontier bubble (frontier
+ *   bubbles first, at distance 0) is labelled even outside the band, so
+ *   every lab in the legend has a labelled bubble. Ordering is distance
+ *   ascending, then score descending, then price ascending, then model id
+ *   ascending.
  */
 
 import type { CleverfitConfig } from "../config/types";
@@ -72,6 +97,12 @@ export const HEADLINE_SCORE_NAME = "artificial_analysis_intelligence_index";
 export const SPEED_RADIUS_COEFF = 2;
 export const UNKNOWN_SPEED_RADIUS_PX = 8;
 export const LEGEND_SPEEDS_TOK_PER_S = [25, 100, 400] as const;
+/** Near-frontier band: max score shortfall to a dominating frontier point. */
+export const NEAR_FRONTIER_MAX_SCORE_SHORTFALL_POINTS = 5;
+/** Near-frontier band: max price premium over a dominating frontier point. */
+export const NEAR_FRONTIER_MAX_PRICE_PREMIUM_RATIO = 2;
+/** In-band cutoff on the normalized {@link distanceToFrontier} scale. */
+export const NEAR_FRONTIER_MAX_DISTANCE = 1;
 
 export const BUBBLE_PLOT_WIDTH = 960;
 export const BUBBLE_PLOT_HEIGHT = 680;
@@ -105,6 +136,12 @@ export interface BubblePoint {
   displayLabel?: string;
   /** True when the point is on the Pareto frontier of the plotted points. */
   onParetoFrontier?: boolean;
+  /**
+   * Dominance-based distance to the frontier (see {@link distanceToFrontier}):
+   * 0 on the frontier, <= {@link NEAR_FRONTIER_MAX_DISTANCE} inside the
+   * near-frontier band. Builder-set.
+   */
+  frontierDistance?: number;
 }
 
 export interface BubblePlotData {
@@ -128,7 +165,10 @@ export interface BubblePlotInput {
   config: CleverfitConfig;
   catalog: Catalog;
   profile: WorkloadProfile;
-  /** Model ids to label directly on the chart (e.g. frontier + category picks). */
+  /**
+   * Model ids to label directly on the chart (category picks). The builder
+   * additionally labels frontier, near-frontier, and per-lab bubbles.
+   */
   labeledModelIds?: Iterable<string>;
 }
 
@@ -174,6 +214,116 @@ export function computeParetoFrontier<T extends { priceUsdPer1m: number; score: 
           (other.priceUsdPer1m < point.priceUsdPer1m || other.score > point.score),
       ),
   );
+}
+
+/**
+ * Dominance-based distance from a point to the Pareto frontier (see the
+ * module header for the formula and rationale). Only frontier points that
+ * dominate `point` count: the distance is the minimum, over those frontier
+ * points, of the larger of the normalized score shortfall and the
+ * normalized log price premium. Frontier points themselves are 0 (they
+ * dominate themselves with zero shortfall and premium). A point with no
+ * dominating frontier point in the given list — including an empty list —
+ * is at infinite distance. The result is rounded to 6 decimal places so
+ * mathematically exact ties (e.g. a 4x premium) compare equal.
+ */
+export function distanceToFrontier<T extends { priceUsdPer1m: number; score: number }>(
+  point: T,
+  frontierPoints: readonly T[],
+): number {
+  if (!Number.isFinite(point.priceUsdPer1m) || point.priceUsdPer1m <= 0) {
+    return Number.POSITIVE_INFINITY;
+  }
+  let best = Number.POSITIVE_INFINITY;
+  for (const frontierPoint of frontierPoints) {
+    if (
+      frontierPoint.priceUsdPer1m > point.priceUsdPer1m ||
+      frontierPoint.score < point.score ||
+      !Number.isFinite(frontierPoint.priceUsdPer1m) ||
+      frontierPoint.priceUsdPer1m <= 0
+    ) {
+      continue;
+    }
+    const scoreTerm =
+      (frontierPoint.score - point.score) / NEAR_FRONTIER_MAX_SCORE_SHORTFALL_POINTS;
+    const priceTerm =
+      Math.log10(point.priceUsdPer1m / frontierPoint.priceUsdPer1m) /
+      Math.log10(NEAR_FRONTIER_MAX_PRICE_PREMIUM_RATIO);
+    best = Math.min(best, Math.max(scoreTerm, priceTerm));
+  }
+  return round(best, 6);
+}
+
+function labOfPoint(point: BubblePoint): string {
+  return point.lab?.trim() ? point.lab : deriveLab(point.modelName, point.modelId);
+}
+
+function compareCloseness(
+  a: BubblePoint,
+  b: BubblePoint,
+  distanceByPoint: ReadonlyMap<BubblePoint, number>,
+): number {
+  const distanceA = distanceByPoint.get(a) ?? Number.POSITIVE_INFINITY;
+  const distanceB = distanceByPoint.get(b) ?? Number.POSITIVE_INFINITY;
+  if (distanceA !== distanceB) return distanceA - distanceB;
+  if (a.score !== b.score) return b.score - a.score;
+  if (a.priceUsdPer1m !== b.priceUsdPer1m) return a.priceUsdPer1m - b.priceUsdPer1m;
+  return compareStrings(a.modelId, b.modelId);
+}
+
+interface LabelSelection {
+  frontierIds: Set<string>;
+  labelledIds: Set<string>;
+  distanceByPoint: Map<BubblePoint, number>;
+}
+
+/**
+ * The labelled set for a point list: frontier points, near-frontier points
+ * (distance <= {@link NEAR_FRONTIER_MAX_DISTANCE}), the closest-to-frontier
+ * point of each lab, and any caller-supplied extra ids (category picks).
+ * Shared by the builder, the renderer, and the caption/alt counters so every
+ * surface agrees on which bubbles carry labels.
+ */
+function selectLabelledPoints(
+  points: readonly BubblePoint[],
+  labOf: (point: BubblePoint) => string,
+  extraIds: Iterable<string> = [],
+): LabelSelection {
+  const frontier = computeParetoFrontier(points);
+  const frontierIds = new Set(frontier.map((point) => point.modelId));
+  const distanceByPoint = new Map(
+    points.map((point) => [point, distanceToFrontier(point, frontier)] as const),
+  );
+  const labelledIds = new Set<string>(extraIds);
+  for (const point of points) {
+    if (frontierIds.has(point.modelId)) {
+      labelledIds.add(point.modelId);
+    } else if (
+      (distanceByPoint.get(point) ?? Number.POSITIVE_INFINITY) <= NEAR_FRONTIER_MAX_DISTANCE
+    ) {
+      labelledIds.add(point.modelId);
+    }
+  }
+  const byLab = new Map<string, BubblePoint[]>();
+  for (const point of points) {
+    const lab = labOf(point);
+    const group = byLab.get(lab) ?? [];
+    group.push(point);
+    byLab.set(lab, group);
+  }
+  for (const group of byLab.values()) {
+    const closest = [...group].sort((a, b) => compareCloseness(a, b, distanceByPoint))[0];
+    if (closest) labelledIds.add(closest.modelId);
+  }
+  return { frontierIds, labelledIds, distanceByPoint };
+}
+
+/** Visible labelled count: builder flags plus the shared selection rule. */
+function countLabelledPoints(points: readonly BubblePoint[]): number {
+  const selection = selectLabelledPoints(points, labOfPoint);
+  return points.filter(
+    (point) => point.labeled || point.onParetoFrontier || selection.labelledIds.has(point.modelId),
+  ).length;
 }
 
 function splitLabPrefix(modelName: string): { lab: string; rest: string } | null {
@@ -405,12 +555,15 @@ export function buildBubblePlotData(input: BubblePlotInput): BubblePlotData {
     });
   }
 
-  // Every Pareto-frontier bubble (over the plotted paid points) is labelled
-  // directly on the chart, in addition to caller-supplied labeledModelIds.
-  const frontierIds = new Set(computeParetoFrontier(points).map((point) => point.modelId));
+  // Labelled bubbles (over the plotted paid points): the Pareto frontier,
+  // the near-frontier band, the closest-to-frontier bubble of each lab, and
+  // caller-supplied labeledModelIds (category picks). See the module header
+  // for the closeness measure and constants.
+  const selection = selectLabelledPoints(points, labOfPoint, labeled);
   for (const point of points) {
-    point.onParetoFrontier = frontierIds.has(point.modelId);
-    if (point.onParetoFrontier) point.labeled = true;
+    point.onParetoFrontier = selection.frontierIds.has(point.modelId);
+    point.frontierDistance = selection.distanceByPoint.get(point) ?? Number.POSITIVE_INFINITY;
+    if (selection.labelledIds.has(point.modelId)) point.labeled = true;
   }
 
   const headlineRange = fetchedRange(points.map((point) => point.scoreFetchedAt));
@@ -441,7 +594,8 @@ function omittedTotal(data: BubblePlotData): number {
 }
 
 export function bubblePlotAltText(data: BubblePlotData): string {
-  return `Bubble plot of effective blended price in USD per 1M tokens (horizontal axis, log scale) versus headline AA Intelligence Index (vertical axis). Each bubble is one model coloured by lab; bubble area is proportional to speed in output tokens per second. ${data.points.length} models plotted, ${omittedTotal(data)} omitted.`;
+  const labelledCount = countLabelledPoints(data.points);
+  return `Bubble plot of effective blended price in USD per 1M tokens (horizontal axis, log scale) versus headline AA Intelligence Index (vertical axis). Each bubble is one model coloured by lab; bubble area is proportional to speed in output tokens per second. ${labelledCount} of ${data.points.length} bubbles are labelled (Pareto frontier, near-frontier band, closest-to-frontier bubble per lab, and category picks). ${data.points.length} models plotted, ${omittedTotal(data)} omitted.`;
 }
 
 function formatFetchedRange(from: string | null, to: string | null): string {
@@ -454,6 +608,7 @@ function formatFetchedRange(from: string | null, to: string | null): string {
 export function bubblePlotCaption(data: BubblePlotData): string {
   const plotted = data.points.length;
   const frontierCount = computeParetoFrontier(data.points).length;
+  const labelledCount = countLabelledPoints(data.points);
   const omittedParts = [
     `${data.omittedNoHeadlineScore} with no headline AA Intelligence Index score`,
     `${data.omittedNoFundableOffer} with a headline score but no fundable offer`,
@@ -467,8 +622,10 @@ export function bubblePlotCaption(data: BubblePlotData): string {
       `Bubble area is proportional to speed in output tokens/s (legend references: 25, 100, and 400 tok/s); ` +
       `${data.unknownSpeedCount} plotted model(s) have unknown speed and are drawn as hollow dashed bubbles ` +
       `of a fixed size that is not to scale. ` +
-      `Bubble colour identifies the lab (see legend); ${frontierCount} Pareto-frontier model(s) and category picks ` +
-      `are labelled by shortened display name. ` +
+      `Bubble colour identifies the lab (see legend); ${labelledCount} bubble(s) are labelled in total by shortened display name: ` +
+      `the ${frontierCount} Pareto-frontier model(s), near-frontier models within ${NEAR_FRONTIER_MAX_SCORE_SHORTFALL_POINTS} score points ` +
+      `and a ${NEAR_FRONTIER_MAX_PRICE_PREMIUM_RATIO}x price premium of a dominating frontier model, ` +
+      `the closest-to-frontier model for each lab (so every lab in the legend has a labelled bubble), and category picks. ` +
       `Omitted: ${omittedParts.join("; ")}. ` +
       `Data: catalog generated ${data.catalogGeneratedAt}; headline AA scores fetched ` +
       `${formatFetchedRange(data.headlineScoreFetchedFrom, data.headlineScoreFetchedTo)}; ` +
@@ -642,7 +799,10 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
     point.lab?.trim() ? point.lab : deriveLab(point.modelName, point.modelId);
   const labs = [...new Set(drawnPoints.map(labOf))].sort(compareStrings);
   const labColors = assignLabColors(labs);
-  const frontierIds = new Set(computeParetoFrontier(drawnPoints).map((point) => point.modelId));
+  const selection = selectLabelledPoints(drawnPoints, labOf);
+  const labelledCount = drawnPoints.filter(
+    (point) => point.labeled || point.onParetoFrontier || selection.labelledIds.has(point.modelId),
+  ).length;
 
   // Lab legend layout (chips flow left-to-right, wrapping by row) is computed
   // up front so the SVG height can grow deterministically with the lab count.
@@ -684,7 +844,9 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
     `Omitted: ${data.omittedNoHeadlineScore} with no headline score, ${data.omittedNoFundableOffer} with no fundable offer, ` +
     `${data.omittedFreeOnlyModels ?? 0} with only free fundable offers, ` +
     `${data.omittedNoAvailablePrice} with no available positive effective price. ` +
-    `Pareto-frontier bubbles and category picks are labelled with shortened display names; ` +
+    `${labelledCount} bubbles are labelled in total with shortened display names: Pareto-frontier bubbles, ` +
+    `near-frontier bubbles (within ${NEAR_FRONTIER_MAX_SCORE_SHORTFALL_POINTS} score points and a ${NEAR_FRONTIER_MAX_PRICE_PREMIUM_RATIO}x price premium of a dominating frontier bubble), ` +
+    `the closest-to-frontier bubble for each lab, and category picks; ` +
     `every bubble names its full model and values in its title, with its lab in the legend. The report tables are authoritative.`;
 
   const lines: string[] = [];
@@ -751,7 +913,8 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
       `<circle cx="${coord(cx)}" cy="${coord(cy)}" r="${coord(point.radiusPx)}" fill="${fill}" fill-opacity="${fillOpacity}" stroke="${stroke}" stroke-width="${strokeWidth}"${dash}/>`,
     );
     lines.push(`</g>`);
-    const showLabel = point.labeled || point.onParetoFrontier || frontierIds.has(point.modelId);
+    const showLabel =
+      point.labeled || point.onParetoFrontier || selection.labelledIds.has(point.modelId);
     if (showLabel) {
       const label = point.displayLabel?.trim()
         ? point.displayLabel

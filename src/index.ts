@@ -30,6 +30,10 @@ export {
   bubblePlotAltText,
   bubblePlotCaption,
   buildBubblePlotData,
+  distanceToFrontier,
+  NEAR_FRONTIER_MAX_DISTANCE,
+  NEAR_FRONTIER_MAX_PRICE_PREMIUM_RATIO,
+  NEAR_FRONTIER_MAX_SCORE_SHORTFALL_POINTS,
   renderBubblePlotSvg,
 } from "./report/bubble-plot";
 export { SnapshotStore } from "./snapshot/store";
