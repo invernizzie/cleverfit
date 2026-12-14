@@ -46,7 +46,13 @@
  * - Colour: bubble fill colour deterministically identifies the lab (see the
  *   lab legend in the SVG; unknown-speed bubbles keep a white hollow fill and
  *   dashed stroke, coloured by lab stroke instead). Colour is never the only
- *   carrier of identity: every bubble's `<title>` names the full model.
+ *   carrier of identity: every bubble's `<title>` names the full model. Lab
+ *   identity is grouped case-insensitively (trimmed, lower-cased key via
+ *   `labGroupKey`) so casings arriving via colon prefix, creator, or provider
+ *   collapse into one legend entry, one colour, and one per-lab guarantee
+ *   group; the display casing is `canonicalLabCasing` of the group's plotted
+ *   points — the most frequent casing, ties broken lexicographically
+ *   smallest.
  * - Labels: labelled bubbles are the Pareto frontier (no other plotted point
  *   is both no more expensive and no lower scoring, with at least one
  *   strict), non-frontier points in the near-frontier band, the
@@ -170,6 +176,14 @@ export interface BubblePlotInput {
    * additionally labels frontier, near-frontier, and per-lab bubbles.
    */
   labeledModelIds?: Iterable<string>;
+  /**
+   * Ordered ranked model ids per category. The builder labels each
+   * category's highest-ranked *plotted* model: its top pick when plotted,
+   * otherwise the next ranked model that is plotted (e.g. past a free-only
+   * top pick the paid-only plot excludes). A category with no plotted pick
+   * labels none.
+   */
+  categoryRankedModelIds?: Iterable<Iterable<string>>;
 }
 
 /** Bubble radius in px. Area (pi * r^2) is proportional to speed. */
@@ -306,7 +320,7 @@ function selectLabelledPoints(
   }
   const byLab = new Map<string, BubblePoint[]>();
   for (const point of points) {
-    const lab = labOf(point);
+    const lab = labGroupKey(labOf(point));
     const group = byLab.get(lab) ?? [];
     group.push(point);
     byLab.set(lab, group);
@@ -358,6 +372,58 @@ export function deriveLab(
   const fallbackLab = fallback?.trim();
   if (fallbackLab) return fallbackLab;
   return "Unknown";
+}
+
+/** Case-insensitive lab identity key: trimmed and lower-cased. */
+export function labGroupKey(lab: string): string {
+  return lab.trim().toLowerCase();
+}
+
+/**
+ * Canonical display casing for one lab group: the most frequent trimmed
+ * casing among `labs`, ties broken by the lexicographically smallest.
+ * Empty input yields "Unknown".
+ */
+export function canonicalLabCasing(labs: Iterable<string>): string {
+  const counts = new Map<string, number>();
+  for (const raw of labs) {
+    const lab = raw.trim();
+    if (!lab) continue;
+    counts.set(lab, (counts.get(lab) ?? 0) + 1);
+  }
+  let best: string | null = null;
+  let bestCount = -1;
+  for (const [lab, count] of counts) {
+    if (
+      best === null ||
+      count > bestCount ||
+      (count === bestCount && compareStrings(lab, best) < 0)
+    ) {
+      best = lab;
+      bestCount = count;
+    }
+  }
+  return best ?? "Unknown";
+}
+
+/** Map from lab group key to canonical display casing over `points`. */
+function canonicalLabMap(
+  points: readonly BubblePoint[],
+  labOf: (point: BubblePoint) => string,
+): Map<string, string> {
+  const casingsByKey = new Map<string, string[]>();
+  for (const point of points) {
+    const lab = labOf(point).trim() || "Unknown";
+    const key = labGroupKey(lab);
+    const casings = casingsByKey.get(key) ?? [];
+    casings.push(lab);
+    casingsByKey.set(key, casings);
+  }
+  const canonical = new Map<string, string>();
+  for (const [key, casings] of casingsByKey) {
+    canonical.set(key, canonicalLabCasing(casings));
+  }
+  return canonical;
 }
 
 /**
@@ -555,11 +621,34 @@ export function buildBubblePlotData(input: BubblePlotInput): BubblePlotData {
     });
   }
 
+  // Collapse lab casings (e.g. "anthropic" vs "Anthropic" from different
+  // sources) into one canonical lab per case-insensitive group, so the
+  // legend, colours, and per-lab guarantee see a single lab.
+  const canonicalByKey = canonicalLabMap(points, labOfPoint);
+  for (const point of points) {
+    const canonical = canonicalByKey.get(labGroupKey(labOfPoint(point)));
+    if (canonical) point.lab = canonical;
+  }
+
+  // Category picks: each category labels its highest-ranked plotted model
+  // (top pick when plotted, else the next ranked plotted model; a category
+  // with no plotted pick labels none).
+  const plottedIds = new Set(points.map((point) => point.modelId));
+  const extraLabelledIds = new Set(labeled);
+  for (const rankedIds of input.categoryRankedModelIds ?? []) {
+    for (const modelId of rankedIds) {
+      if (plottedIds.has(modelId)) {
+        extraLabelledIds.add(modelId);
+        break;
+      }
+    }
+  }
+
   // Labelled bubbles (over the plotted paid points): the Pareto frontier,
   // the near-frontier band, the closest-to-frontier bubble of each lab, and
-  // caller-supplied labeledModelIds (category picks). See the module header
-  // for the closeness measure and constants.
-  const selection = selectLabelledPoints(points, labOfPoint, labeled);
+  // caller-supplied labeledModelIds (frontier + category picks). See the
+  // module header for the closeness measure and constants.
+  const selection = selectLabelledPoints(points, labOfPoint, extraLabelledIds);
   for (const point of points) {
     point.onParetoFrontier = selection.frontierIds.has(point.modelId);
     point.frontierDistance = selection.distanceByPoint.get(point) ?? Number.POSITIVE_INFINITY;
@@ -795,8 +884,13 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
   const drawnPoints = data.points.filter(
     (point) => Number.isFinite(point.priceUsdPer1m) && point.priceUsdPer1m > 0,
   );
-  const labOf = (point: BubblePoint): string =>
+  const rawLabOf = (point: BubblePoint): string =>
     point.lab?.trim() ? point.lab : deriveLab(point.modelName, point.modelId);
+  // One canonical casing per case-insensitive lab group (hand-built data may
+  // carry several casings of the same lab; the builder already collapses).
+  const canonicalByKey = canonicalLabMap(drawnPoints, rawLabOf);
+  const labOf = (point: BubblePoint): string =>
+    canonicalByKey.get(labGroupKey(rawLabOf(point))) ?? rawLabOf(point);
   const labs = [...new Set(drawnPoints.map(labOf))].sort(compareStrings);
   const labColors = assignLabColors(labs);
   const selection = selectLabelledPoints(drawnPoints, labOf);

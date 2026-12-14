@@ -8,11 +8,13 @@ import {
   bubblePlotAltText,
   bubblePlotCaption,
   buildBubblePlotData,
+  canonicalLabCasing,
   computeParetoFrontier,
   computePriceScale,
   deriveLab,
   distanceToFrontier,
   HEADLINE_SCORE_NAME,
+  labGroupKey,
   log10ToPrice,
   NEAR_FRONTIER_MAX_PRICE_PREMIUM_RATIO,
   NEAR_FRONTIER_MAX_SCORE_SHORTFALL_POINTS,
@@ -687,6 +689,193 @@ describe("near-frontier labelling", () => {
     expect(svg).not.toContain(">Just Outside</text>");
     expect(svg).not.toContain(">Far</text>");
     expect(svg).toContain(">Winner</text>");
+  });
+});
+
+describe("category top-pick labelling fallback", () => {
+  function fallbackCatalog(): Catalog {
+    const freeTop = offer({
+      id: "opencode/free-top/free",
+      modelId: "freelab/free-top",
+      provider: "opencode",
+      fundingSourceId: "free",
+      fundingClass: "free",
+      price: price(0.1),
+    });
+    return catalog({
+      models: [
+        model("starlab/star", "StarLab: Star"),
+        model("starlab/far", "StarLab: Far"),
+        model("picklab/closer", "PickLab: Closer"),
+        model("picklab/next", "PickLab: Next Pick"),
+        model("freelab/free-top", "FreeLab: Free Top"),
+      ],
+      offers: [
+        paygOffer("openrouter/star/openrouter", "starlab/star", 1),
+        paygOffer("openrouter/far/openrouter", "starlab/far", 50),
+        paygOffer("openrouter/closer/openrouter", "picklab/closer", 2),
+        paygOffer("openrouter/next/openrouter", "picklab/next", 10),
+        freeTop,
+      ],
+      scores: [
+        headline("starlab/star", 90, 25),
+        headline("starlab/far", 10, 25),
+        headline("picklab/closer", 70, 25),
+        headline("picklab/next", 55, 25),
+        headline("freelab/free-top", 95, 25),
+      ],
+    });
+  }
+
+  test("each category labels its highest-ranked plotted model, falling back past unplotted picks", () => {
+    const data = buildBubblePlotData({
+      config: testConfig(),
+      catalog: fallbackCatalog(),
+      profile: profile(),
+      categoryRankedModelIds: [
+        // #1 is free-only and unplotted: fall back to the next ranked model
+        // that is plotted, even though the per-lab guarantee alone would
+        // pick Closer (closer to the frontier) for PickLab.
+        ["freelab/free-top", "picklab/next", "picklab/closer"],
+        // No plotted pick at all: labels none, render unaffected.
+        ["freelab/free-top", "missing/model"],
+      ],
+    });
+    const byId = new Map(data.points.map((point) => [point.modelId, point]));
+    expect(byId.has("freelab/free-top")).toBe(false);
+    expect(data.totalModels).toBe(5);
+    expect(data.points).toHaveLength(4);
+    expect(byId.get("picklab/next")?.labeled).toBe(true);
+    expect(byId.get("picklab/closer")?.labeled).toBe(true);
+    expect(byId.get("starlab/star")?.labeled).toBe(true);
+    expect(byId.get("starlab/far")?.labeled).toBe(false);
+    expect(data.points.filter((point) => point.labeled)).toHaveLength(3);
+
+    const svg = renderBubblePlotSvg(data);
+    expect(svg).toContain(">Next Pick</text>");
+    expect(svg).not.toContain(">Far</text>");
+    expect(bubblePlotCaption(data)).toContain("3 bubble(s) are labelled in total");
+  });
+
+  test("a plotted ranked[0] pick is labelled through the category list", () => {
+    const data = buildBubblePlotData({
+      config: testConfig(),
+      catalog: fallbackCatalog(),
+      profile: profile(),
+      categoryRankedModelIds: [["picklab/next", "picklab/closer"]],
+    });
+    const next = data.points.find((point) => point.modelId === "picklab/next");
+    expect(next?.labeled).toBe(true);
+  });
+});
+
+describe("lab casing normalization", () => {
+  test("group key trims and lower-cases; canonical casing is most frequent, ties lexicographically smallest", () => {
+    expect(labGroupKey(" Anthropic ")).toBe("anthropic");
+    expect(labGroupKey("ANTHROPIC")).toBe("anthropic");
+    expect(canonicalLabCasing(["Anthropic", "anthropic", "Anthropic", "ANTHROPIC"])).toBe(
+      "Anthropic",
+    );
+    expect(canonicalLabCasing(["zeta", "Zeta"])).toBe("Zeta");
+    expect(canonicalLabCasing([" acme ", "acme", "ACME"])).toBe("acme");
+    expect(canonicalLabCasing([])).toBe("Unknown");
+  });
+
+  // The same lab under several casings only (colon-prefix casings as typed):
+  // one canonical lab, one legend entry, one colour, one guarantee group.
+  function casingCatalog(): Catalog {
+    const entries: Array<[string, string, number, number]> = [
+      ["starlab/star", "StarLab: Star", 1, 90],
+      ["anthropic/one", "Anthropic: One", 2, 60],
+      ["anthropic/two", "anthropic: Two", 3, 55],
+      ["anthropic/three", "ANTHROPIC: Three", 4, 50],
+      ["anthropic/four", "Anthropic: Four", 5, 45],
+      ["zeta/z1", "zeta: Zed One", 6, 40],
+      ["zeta/z2", "Zeta: Zed Two", 7, 35],
+    ];
+    return catalog({
+      models: entries.map(([id, name]) => model(id, name)),
+      offers: entries.map(([id, , input]) => paygOffer(`openrouter/${id}/openrouter`, id, input)),
+      scores: entries.map(([id, , , score]) => headline(id, score, 25)),
+    });
+  }
+
+  test("builder collapses lab casings into one canonical lab, legend entry, colour, and guarantee group", () => {
+    const data = build(casingCatalog());
+    const byId = new Map(data.points.map((point) => [point.modelId, point]));
+    for (const id of ["anthropic/one", "anthropic/two", "anthropic/three", "anthropic/four"]) {
+      expect(byId.get(id)?.lab).toBe("Anthropic");
+    }
+    // One guarantee group: only the closest Anthropic bubble is labelled.
+    expect(byId.get("anthropic/one")?.labeled).toBe(true);
+    expect(byId.get("anthropic/two")?.labeled).toBe(false);
+    expect(byId.get("anthropic/three")?.labeled).toBe(false);
+    expect(byId.get("anthropic/four")?.labeled).toBe(false);
+    // Frequency tie (one each): lexicographically smallest casing wins.
+    expect(byId.get("zeta/z1")?.lab).toBe("Zeta");
+    expect(byId.get("zeta/z2")?.lab).toBe("Zeta");
+
+    const svg = renderBubblePlotSvg(data);
+    expect(svg.match(/data-lab-legend="Anthropic"/g)).toHaveLength(1);
+    expect(svg.match(/data-lab-legend="anthropic"/g)).toBeNull();
+    expect(svg.match(/data-lab-legend="ANTHROPIC"/g)).toBeNull();
+    expect(svg.match(/data-lab-legend="Zeta"/g)).toHaveLength(1);
+    // Single fill colour across the collapsed lab's bubbles, matching legend.
+    const fillOf = (id: string) =>
+      svg.match(
+        new RegExp(`data-model-id="${id}"[\\s\\S]{0,800}?<circle [^>]*fill="([^"]+)"`),
+      )?.[1] ?? "";
+    const legendFill =
+      svg.match(/data-lab-legend="Anthropic"><circle[^>]*fill="([^"]+)"/)?.[1] ?? "";
+    expect(legendFill).not.toBe("");
+    for (const id of ["anthropic/one", "anthropic/two", "anthropic/three", "anthropic/four"]) {
+      expect(fillOf(id)).toBe(legendFill);
+      expect(svg).toContain(`data-model-id="${id}" data-lab="Anthropic"`);
+    }
+  });
+
+  test("renderer collapses hand-built lab casings into one legend entry and colour", () => {
+    const mk = (
+      partial: Partial<BubblePoint> &
+        Pick<BubblePoint, "modelId" | "modelName" | "priceUsdPer1m" | "score">,
+    ): BubblePoint => ({
+      speed: 100,
+      radiusPx: 20,
+      fundingClass: "payg",
+      fundingSourceId: "openrouter",
+      offerId: "offer",
+      labeled: false,
+      scoreFetchedAt: null,
+      offerFetchedAt: null,
+      ...partial,
+    });
+    const data: BubblePlotData = {
+      points: [
+        mk({ modelId: "acme/one", modelName: "One", priceUsdPer1m: 1, score: 50, lab: "Acme" }),
+        mk({ modelId: "acme/two", modelName: "Two", priceUsdPer1m: 2, score: 40, lab: "acme" }),
+        mk({ modelId: "acme/three", modelName: "Three", priceUsdPer1m: 3, score: 30, lab: "Acme" }),
+      ],
+      totalModels: 3,
+      unknownSpeedCount: 0,
+      omittedNoHeadlineScore: 0,
+      omittedNoFundableOffer: 0,
+      omittedFreeOnlyModels: 0,
+      omittedNoAvailablePrice: 0,
+      catalogGeneratedAt: FETCHED,
+      headlineScoreFetchedFrom: null,
+      headlineScoreFetchedTo: null,
+      selectedOfferFetchedFrom: null,
+      selectedOfferFetchedTo: null,
+    };
+    const svg = renderBubblePlotSvg(data);
+    expect(svg.match(/data-lab-legend="Acme"/g)).toHaveLength(1);
+    expect(svg.match(/data-lab-legend="acme"/g)).toBeNull();
+    const fillOf = (id: string) =>
+      svg.match(
+        new RegExp(`data-model-id="${id}"[\\s\\S]{0,800}?<circle [^>]*fill="([^"]+)"`),
+      )?.[1] ?? "";
+    expect(fillOf("acme/one")).toBe(fillOf("acme/two"));
+    expect(fillOf("acme/two")).toBe(fillOf("acme/three"));
   });
 });
 

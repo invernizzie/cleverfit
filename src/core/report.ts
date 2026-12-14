@@ -214,15 +214,18 @@ export async function generateReport(options: ReportOptions): Promise<ReportResu
   const bubblePlotPath = resolve(reportDir, BUBBLE_PLOT_FILENAME);
   const labeledModelIds = new Set<string>();
   if (evaluation.frontier) labeledModelIds.add(evaluation.frontier.modelId);
-  for (const category of evaluation.categories) {
-    const pick = category.ranked[0];
-    if (pick) labeledModelIds.add(pick.modelId);
-  }
+  // Category picks fall back inside the builder to each category's
+  // highest-ranked plotted model, so a top pick the paid-only plot excludes
+  // (e.g. free-only) does not silence the category's label.
+  const categoryRankedModelIds = evaluation.categories.map((category) =>
+    category.ranked.map((entry) => entry.modelId),
+  );
   const bubblePlot = buildBubblePlotData({
     config,
     catalog,
     profile,
     labeledModelIds,
+    categoryRankedModelIds,
   });
   const bubblePlotSvg = renderBubblePlotSvg(bubblePlot);
   const recommendationsPath = config.output.writeJson
