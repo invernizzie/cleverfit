@@ -33,6 +33,15 @@ describe("configuration contract", () => {
     expect(config.pricing.cacheWriteUnknown).toBe("input");
     expect(config.catalog.scoreName).toBe("artificial_analysis_intelligence_index");
     expect(config.catalog.frontierModel).toBe("google/gemini-4-neon");
+    const almost = config.categories.find((category) => category.id === "almost-frontier");
+    expect(almost?.scoreDelta).toBe(35);
+    expect(almost?.scoreFraction).toBe(0.43);
+    expect(almost?.minSpeed).toBe(30);
+    expect(almost?.costCeiling).toEqual({
+      kind: "fraction_of_frontier",
+      usdPer1mBlended: null,
+      ratio: 0.12,
+    });
     expect(config.coverage.maxItemsPerSection).toBe(100);
   });
 
@@ -45,6 +54,7 @@ describe("configuration contract", () => {
     // Template defaults stay in parity with the built-in defaults.
     const fromTemplate = parseConfig(parseYaml(CONFIG_TEMPLATE), EXAMPLE);
     expect(fromTemplate.catalog).toEqual(defaultConfig().catalog);
+    expect(fromTemplate.categories).toEqual(defaultConfig().categories);
   });
 
   test("frontier_model accepts another model id and null for automatic anchoring", () => {

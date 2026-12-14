@@ -66,10 +66,10 @@ The everyday category.
 Near-frontier capability at a fraction of the frontier's cost.
 
 - Default intended use: near-frontier capability for demanding work at a fraction of the frontier's cost.
-- Eligibility: score at or above `max(frontierScore - 18, frontierScore * 0.70)`, speed floor 30, features and constraints.
+- Eligibility: score at or above `max(frontierScore - 35, frontierScore * 0.43)`, speed floor 30, features and constraints.
 - Cost ceiling: `frontierListBlendedPrice * 0.12`.
 - Selection: highest score under the ceiling; tie-break lower effective price.
-- The category constants are unchanged (`score_delta` 18, `score_fraction` 0.70, cost ratio 0.12); they now derive from the pinned Gemini 4 Neon benchmark. In the 2026-12-14 catalog Neon scored 62.00 and its standard interactive fundable offer had a published list blend of $0.7313 per 1M tokens, producing a score floor of 44.00 and a ceiling of $0.0878 per 1M. The engine prefers an unvariant fundable offer; a reference-only offer never anchors a fundable frontier, and any variant fallback is disclosed with the offer and threshold note.
+- The defaults (`score_delta` 35, `score_fraction` 0.43, speed floor 30, cost ratio 0.12) were chosen by a grid search over the 2026-12-14 catalog under the pinned Gemini 4 Neon benchmark: among floor/speed/ratio combinations in the searched grid (floor spanning candidate scores up to 44, speed 30 down to 0, ratio 0.12 to 0.25) yielding at least 3 ranked qualifiers, the winner minimises summed relative relaxations from the previous defaults (floor 44, speed 30, ratio 0.12). The winning floor is 27 (`62 - 35`; `62 * 0.43 = 26.66`). In that catalog Neon scored 62.00 and its standard interactive fundable offer had a published list blend of $0.7313 per 1M tokens, producing a score floor of 27.00 and a ceiling of $0.0878 per 1M; the ranked list is the free class (Muse Ember 1.1 at 41.00, DeepSeek V4.1 Flash 1017 at 32.00, MiMo V2.6 Flash at 27.00, all $0 effective). The nearest infeasible floor was 32.00, which yields only the first two. The engine prefers an unvariant fundable offer; a reference-only offer never anchors a fundable frontier, and any variant fallback is disclosed with the offer and threshold note.
 - If no model qualifies, report the closest candidates and the failing dimension (score, price, or speed).
 
 All thresholds are configuration. Defaults are documented and visible in the report.

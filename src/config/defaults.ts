@@ -204,8 +204,8 @@ export function defaultConfig(): CleverfitConfig {
         requireZdr: false,
         deniedRegions: [],
         minRateLimitRpm: null,
-        scoreDelta: 18,
-        scoreFraction: 0.7,
+        scoreDelta: 35,
+        scoreFraction: 0.43,
         costCeiling: {
           kind: "fraction_of_frontier",
           usdPer1mBlended: null,

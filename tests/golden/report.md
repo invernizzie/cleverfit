@@ -86,31 +86,30 @@ Alternatives from other funding classes:
 
 ## Almost-frontier — Near-frontier capability at a fraction of the frontier cost
 
-Funding order: `free` → `subscription` → `payg` · Selection: `best_score_under_ceiling` · Qualifying: 1 · Selected class: **subscription**
+Funding order: `free` → `subscription` → `payg` · Selection: `best_score_under_ceiling` · Qualifying: 1 · Selected class: **free**
 
-Thresholds: score floor 31.50 (frontier_delta); speed floor 30; context minimum none; rate limit none; price ceiling $0.0037/1M; max results 10.
+Thresholds: score floor 19.35 (frontier_delta); speed floor 30; context minimum none; rate limit none; price ceiling $0.0037/1M; max results 10.
 
 | # | Model | Provider | Offer | Score | Speed | Effective $/1M | Funding | Allowance | Constraints |
 |---:|---|---|---|---:|---:|---:|---|---:|---|
-| 1 | **Go Model**<br><code>acme/go-model</code> | opencode-go | <code>go-model</code> | 45.00 | 80.0 | $0.0031 | subscription:go | 3.1% (exclusive) | no training on request data; zero data retention |
+| 1 | **Free Model**<br><code>acme/free-model</code> | opencode | <code>opencode/free-model</code> | 20.00 | 50.0 | $0.0000 | free:free | — | — |
 
-**Recommended pick:** Go Model — $0.0031/1M effective blended.
+**Recommended pick:** Free Model — $0.0000/1M effective blended.
 
 Evidence:
-- Score 45.00 (artificial\_analysis\_intelligence\_index) from artificial-analysis, fetched 2026-01-02.
-- Speed 80.0 output tokens/s.
-- List blended $0.0311/1M; effective blended $0.0031/1M via subscription funding &quot;go&quot;.
-- Plan outlay $10.00/month; allocated rate uses allowance $100.00/month on plan &quot;go&quot;.
-- Exclusive-use allowance consumption 3.1% if this were the only paid model; allowance is shared across models.
+- Score 20.00 (artificial\_analysis\_intelligence\_index) from artificial-analysis, fetched 2026-01-02.
+- Speed 50.0 output tokens/s.
+- List blended $0.0000/1M; effective blended $0.0000/1M via free funding &quot;free&quot;.
 - Estimated cacheWrite price: cache writes costed at the input price; actual may be higher.
-- Offer opencode-go go-model (catalog opencode-go/go-model/go), source adapter opencode-go, fetched 2026-01-02.
+- Offer opencode opencode/free-model (catalog opencode/opencode/free-model/free), source adapter modelsdev, fetched 2026-01-02.
 
-> Subscription accounting: plan outlay $10.00/month is a fixed outlay; the allocated rate is for comparison, not an incremental bill. Allowance consumption is exclusive use and alternatives are not summed into a portfolio.
+Alternatives from other funding classes:
+- **subscription**: Go Model — score 45.00, $0.0031/1M effective blended, 3.1% exclusive-use allowance.
 
-- Score floor = max(frontier 45.00 − 18, frontier × 0.7) = 31.50.
+- Score floor = max(frontier 45.00 − 35, frontier × 0.43) = 19.35.
 - Relative ceiling = frontier $0.0311/1M from opencode-go/go-model/go × 0.12 = $0.0037/1M.
 
-6 offer(s) were excluded from this category; see coverage for the recorded reasons (showing up to 25).
+4 offer(s) were excluded from this category; see coverage for the recorded reasons (showing up to 25).
 
 ## Frontier and calibration
 
@@ -127,7 +126,7 @@ Evidence:
 |---|---:|---|---:|---:|---:|---:|
 | Free | none | none | 0 | none | none | 10 |
 | Workhorse | 40.00 | median_fundable_paid | 40 | none | $0.5000 | 10 |
-| Almost-frontier | 31.50 | frontier_delta | 30 | none | $0.0037 | 10 |
+| Almost-frontier | 19.35 | frontier_delta | 30 | none | $0.0037 | 10 |
 
 Calibration:
 
@@ -135,7 +134,9 @@ Calibration:
 |---|---|---|---:|---:|
 | Best free model | free | free (#1) | 20.00 | $0.0000 |
 | acme/go-model | workhorse | workhorse (#1) | 45.00 | $0.0031 |
-| acme/go-model | almost-frontier | almost-frontier (#1) | 45.00 | $0.0031 |
+| acme/go-model | almost-frontier | workhorse (#1) | 45.00 | $0.0031 |
+
+- Calibration example &quot;acme/go-model&quot; was expected in &quot;almost-frontier&quot; but is currently placed in &quot;workhorse&quot;.
 
 Relative ceilings use the frontier's published list-price blend, not its subscription-effective blend; a subsidy does not make the capability-cost target artificially low.
 
@@ -152,7 +153,7 @@ No diff: diff disabled with --no-diff.
 | Stale/skipped sources | 0 |
 | Failed sources | 0 |
 | Missing cache prices | 8 |
-| Excluded offers | 11 |
+| Excluded offers | 9 |
 | Reference-only offers | 4 |
 | Unmatched benchmark rows | 0 |
 
@@ -195,16 +196,14 @@ No diff: diff disabled with --no-diff.
 
 | Model | Offer | Funding class | Reason |
 |---|---|---|---|
-| Free Model<br><code>acme/free-model</code> | opencode/opencode/free-model/free | free | score 20.00 is below the category floor 31.50 |
 | Free Model<br><code>acme/free-model</code> | opencode/opencode/free-model/free | free | score 20.00 is below the category floor 40.00 |
-| Free Model<br><code>acme/free-model</code> | openrouter/acme/free-model:free/free | free | score 20.00 is below the category floor 31.50 |
 | Free Model<br><code>acme/free-model</code> | openrouter/acme/free-model:free/free | free | score 20.00 is below the category floor 40.00 |
-| Go Free<br><code>acme/go-free</code> | opencode-go/go-free/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 31.50 |
+| Go Free<br><code>acme/go-free</code> | opencode-go/go-free/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 19.35 |
 | Go Free<br><code>acme/go-free</code> | opencode-go/go-free/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 40.00 |
 | Go Model<br><code>acme/go-model</code> | openrouter/acme/go-model/openrouter | payg | effective blended $0.0584/1M is above the ceiling $0.0037/1M |
 | Acme: OpenRouter Only<br><code>acme/or-only</code> | openrouter/acme/or-only/openrouter | payg | effective blended $0.0877/1M is above the ceiling $0.0037/1M |
 | Acme: OpenRouter Only<br><code>acme/or-only</code> | openrouter/acme/or-only/openrouter | payg | score 35.00 is below the category floor 40.00 |
-| Tier Model<br><code>acme/tier-model</code> | opencode-go/tier-model/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 31.50 |
+| Tier Model<br><code>acme/tier-model</code> | opencode-go/tier-model/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 19.35 |
 | Tier Model<br><code>acme/tier-model</code> | opencode-go/tier-model/go | subscription | no artificial\_analysis\_intelligence\_index score; category floor is 40.00 |
 
 ### Reference-only offers

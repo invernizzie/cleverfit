@@ -101,8 +101,10 @@ describe("category engine with the fixture catalog", () => {
     expect(workhorse?.ranked[0]?.modelId).toBe("acme/go-model");
     expect(workhorse?.thresholds.minScore).toBe(40);
     const almost = result.categories[2];
-    expect(almost?.ranked[0]?.modelId).toBe("acme/go-model");
-    expect(almost?.thresholds.minScore).toBeCloseTo(31.5, 8);
+    // Automatic frontier 45: floor = max(45 - 35, 45 * 0.43) = 19.35, so the free model qualifies first.
+    expect(almost?.selectedFundingClass).toBe("free");
+    expect(almost?.ranked[0]?.modelId).toBe("acme/free-model");
+    expect(almost?.thresholds.minScore).toBeCloseTo(19.35, 8);
   });
 
   test("the frontier scope excludes reference-only models", async () => {
@@ -178,10 +180,16 @@ describe("category engine with the fixture catalog", () => {
     const workhorse = result.categories[1]?.ranked.some(
       (entry) => entry.modelId === "acme/go-model",
     );
-    const almost = result.categories[2]?.ranked.some((entry) => entry.modelId === "acme/go-model");
+    const almost = result.categories[2]?.ranked.some(
+      (entry) => entry.modelId === "acme/free-model",
+    );
+    const almostAlternative = result.categories[2]?.alternatives.some(
+      (alternative) => alternative.entry.modelId === "acme/go-model",
+    );
     expect(free).toBe(true);
     expect(workhorse).toBe(true);
     expect(almost).toBe(true);
+    expect(almostAlternative).toBe(true);
   });
 
   test("calibration shows the expected placements", async () => {
@@ -624,11 +632,69 @@ describe("pinned frontier model", () => {
     expect(result.frontier?.notes.join("\n")).toContain(`pinned to ${NEON}`);
     expect(result.frontier?.notes.join("\n")).not.toContain("highest-scored");
     const almost = result.categories.find((category) => category.id === "almost-frontier");
-    // max(62 - 18, 62 * 0.70) = 44; 1.00 * 0.12 = 0.12.
-    expect(almost?.thresholds.minScore).toBeCloseTo(44, 8);
+    // max(62 - 35, 62 * 0.43) = 27; 1.00 * 0.12 = 0.12.
+    expect(almost?.thresholds.minScore).toBeCloseTo(27, 8);
     expect(almost?.thresholds.resolvedCeilingUsd).toBeCloseTo(0.12, 6);
     expect(almost?.ranked.map((entry) => entry.modelId)).toEqual(["acme/near"]);
     expect(almost?.qualifyingCount).toBe(1);
+  });
+
+  test("default parameters yield at least 3 ranked almost-frontier qualifiers under the pinned anchor", () => {
+    const config = testConfig((value) => {
+      value.catalog.frontierModel = NEON;
+    });
+    const freePrice = {
+      currency: "USD" as const,
+      unit: "per_1m_tokens" as const,
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+    };
+    const freeOffer = (id: string, modelId: string) =>
+      offer(id, modelId, {
+        provider: "opencode",
+        fundingClass: "free",
+        fundingSourceId: "free",
+        price: freePrice,
+      });
+    const fixture = catalog(
+      [
+        model(NEON, "Gemini 4 Neon"),
+        model("acme/free-top", "Free Top"),
+        model("acme/free-mid", "Free Mid"),
+        model("acme/free-low", "Free Low"),
+        model("acme/free-below", "Free Below"),
+      ],
+      [
+        offer("payg/neon", NEON, { price: price(10) }),
+        freeOffer("free/top", "acme/free-top"),
+        freeOffer("free/mid", "acme/free-mid"),
+        freeOffer("free/low", "acme/free-low"),
+        freeOffer("free/below", "acme/free-below"),
+      ],
+      [
+        score(NEON, 62, 113),
+        score("acme/free-top", 41, 172),
+        score("acme/free-mid", 32, 209),
+        score("acme/free-low", 27, 39),
+        score("acme/free-below", 26, 100),
+      ],
+    );
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    expect(result.frontier?.modelId).toBe(NEON);
+    const almost = result.categories.find((category) => category.id === "almost-frontier");
+    // Default floor max(62 - 35, 62 * 0.43) = 27; ceiling 1.00 * 0.12 = 0.12.
+    expect(almost?.thresholds.minScore).toBeCloseTo(27, 8);
+    expect(almost?.thresholds.minSpeed).toBe(30);
+    expect(almost?.thresholds.resolvedCeilingUsd).toBeCloseTo(0.12, 6);
+    expect(almost?.selectedFundingClass).toBe("free");
+    expect(almost?.qualifyingCount).toBeGreaterThanOrEqual(3);
+    expect(almost?.ranked.map((entry) => entry.modelId)).toEqual([
+      "acme/free-top",
+      "acme/free-mid",
+      "acme/free-low",
+    ]);
   });
 
   test("null restores automatic highest-scored anchoring", () => {
@@ -642,8 +708,8 @@ describe("pinned frontier model", () => {
     expect(result.frontier?.notes.join("\n")).toContain("automatic");
     expect(result.frontier?.notes.join("\n")).toContain("highest-scored");
     const almost = result.categories.find((category) => category.id === "almost-frontier");
-    // max(65 - 18, 65 * 0.70) = 47; 2.00 * 0.12 = 0.24.
-    expect(almost?.thresholds.minScore).toBeCloseTo(47, 8);
+    // max(65 - 35, 65 * 0.43) = 30; 2.00 * 0.12 = 0.24.
+    expect(almost?.thresholds.minScore).toBeCloseTo(30, 8);
     expect(almost?.thresholds.resolvedCeilingUsd).toBeCloseTo(0.24, 6);
   });
 

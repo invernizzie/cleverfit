@@ -150,8 +150,8 @@ categories:
     min_speed: 30
     min_rate_limit_rpm: null
     max_results: 10
-    score_delta: 18             # score floor = max(frontier - delta, frontier * fraction)
-    score_fraction: 0.70        # 70% of the frontier benchmark score
+    score_delta: 35             # score floor = max(frontier - delta, frontier * fraction); 62 - 35 = 27 for the pinned benchmark
+    score_fraction: 0.43        # 62 * 0.43 = 26.66, below the delta term, so the floor is exactly 27
     cost_ceiling:
       kind: fraction_of_frontier
       ratio: 0.12               # fraction of the frontier benchmark's published list-price blend
