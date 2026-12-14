@@ -18,18 +18,20 @@
  *
  * Data semantics (one bubble per model, deduplicated across categories):
  * - Universe: every model in the catalog. Exactly one bubble per plotted model.
- * - Offer: the model's selected best *fundable* offer, chosen by the configured
- *   funding order first, then lowest effective blended price, then offer id.
- *   Reference-only offers never supply a bubble (they are not purchasable).
+ * - Offer: the model's selected best *paid fundable* offer, chosen by the
+ *   configured funding order first, then lowest effective blended price, then
+ *   offer id. Free offerings are excluded from the plot entirely (a log price
+ *   axis has no position for $0); reference-only offers never supply a bubble
+ *   (they are not purchasable). A model whose fundable offers are all free is
+ *   omitted and counted separately (`omittedFreeOnlyModels`), with
+ *   `totalModels` unchanged.
  * - X: that offer's effective blended price in USD per 1M tokens for the run
  *   workload profile (the same `effectivePrice` the tables use), positioned on
- *   an asinh scale with a $0.10 knee so $0 and sub-$0.10 subscription prices
- *   stay distinguishable from multi-dollar prices. (A linear X would crush
- *   the cheap end onto the axis; a log X is undefined at $0 for free models.
- *   The asinh scale is linear near $0 and logarithmic for large prices, and
- *   tick labels are true prices.) Models whose fundable offers have no
- *   available, finite, non-negative effective price are omitted and counted
- *   (`omittedNoFundableOffer`, `omittedNoAvailablePrice`).
+ *   a true log10 scale over positive paid prices: equal price ratios land at
+ *   equal axis distances, and tick labels are true prices anchored on the
+ *   1/2/5 series per decade. Models whose paid fundable offers have no
+ *   available, finite, positive effective price are omitted and counted
+ *   (`omittedNoAvailablePrice`); zero/negative prices stay in that bucket.
  * - Y: headline Artificial Analysis Intelligence Index score
  *   (`artificial_analysis_intelligence_index`), regardless of any other
  *   configured specialist score name, on a linear scale. Models without a
@@ -41,10 +43,16 @@
  *   Models with unknown/non-positive speed are still plotted, as hollow
  *   dashed bubbles of a fixed size that is explicitly not to scale, and are
  *   counted (`unknownSpeedCount`).
- * - Colour carries no categorical meaning (single blue fill; hollow vs filled
- *   is a shape distinction, also explained in the legend), so no meaning is
- *   carried by colour alone. Category picks and the frontier may be directly
- *   labelled; every bubble carries its model name and values in `<title>`.
+ * - Colour: bubble fill colour deterministically identifies the lab (see the
+ *   lab legend in the SVG; unknown-speed bubbles keep a white hollow fill and
+ *   dashed stroke, coloured by lab stroke instead). Colour is never the only
+ *   carrier of identity: every bubble's `<title>` names the full model.
+ * - Labels: every Pareto-frontier bubble (no other plotted point is both no
+ *   more expensive and no lower scoring, with at least one strict) is labelled
+ *   directly on the chart, in addition to any caller-supplied category picks.
+ *   Display labels strip a lab prefix before a colon when the remainder is
+ *   non-empty (e.g. "Anthropic: Claude Fable 5.2" -> "Claude Fable 5.2", with
+ *   the lab still readable from the bubble colour), then truncate as before.
  */
 
 import type { CleverfitConfig } from "../config/types";
@@ -61,7 +69,6 @@ import { compareStrings, formatUsd, round } from "../util/text";
 
 export const BUBBLE_PLOT_FILENAME = "bubble-plot.svg";
 export const HEADLINE_SCORE_NAME = "artificial_analysis_intelligence_index";
-export const PRICE_ASINH_KNEE_USD = 0.1;
 export const SPEED_RADIUS_COEFF = 2;
 export const UNKNOWN_SPEED_RADIUS_PX = 8;
 export const LEGEND_SPEEDS_TOK_PER_S = [25, 100, 400] as const;
@@ -89,6 +96,15 @@ export interface BubblePoint {
   labeled: boolean;
   scoreFetchedAt: string | null;
   offerFetchedAt: string | null;
+  /**
+   * Lab/vendor label derived by the builder (see {@link deriveLab}); the
+   * renderer derives one from the model name/id when absent (hand-built data).
+   */
+  lab?: string;
+  /** Shortened on-chart label (see {@link shortenModelLabel}); builder-set. */
+  displayLabel?: string;
+  /** True when the point is on the Pareto frontier of the plotted points. */
+  onParetoFrontier?: boolean;
 }
 
 export interface BubblePlotData {
@@ -98,6 +114,8 @@ export interface BubblePlotData {
   unknownSpeedCount: number;
   omittedNoHeadlineScore: number;
   omittedNoFundableOffer: number;
+  /** Models with a headline score whose fundable offers are all free. */
+  omittedFreeOnlyModels: number;
   omittedNoAvailablePrice: number;
   catalogGeneratedAt: string;
   headlineScoreFetchedFrom: string | null;
@@ -120,15 +138,87 @@ export function radiusForSpeed(speed: number): number {
   return SPEED_RADIUS_COEFF * Math.sqrt(speed);
 }
 
-/** asinh price scale value; 0 maps to 0, larger prices compress logarithmically. */
+/**
+ * Log10 price scale value. Only positive paid prices are plotted (free
+ * offerings are excluded), so a true log scale applies: equal price ratios
+ * are equal axis distances. $0 and negative/non-finite prices have no
+ * position and yield NaN.
+ */
 export function priceScaleValue(priceUsdPer1m: number): number {
-  if (!Number.isFinite(priceUsdPer1m)) return Number.NaN;
-  return Math.asinh(Math.max(0, priceUsdPer1m) / PRICE_ASINH_KNEE_USD);
+  if (!Number.isFinite(priceUsdPer1m) || priceUsdPer1m <= 0) return Number.NaN;
+  return Math.log10(priceUsdPer1m);
 }
 
 /** Inverse of {@link priceScaleValue}. */
-export function asinhToPrice(scaleValue: number): number {
-  return PRICE_ASINH_KNEE_USD * Math.sinh(scaleValue);
+export function log10ToPrice(scaleValue: number): number {
+  if (!Number.isFinite(scaleValue)) return Number.NaN;
+  return 10 ** scaleValue;
+}
+
+/**
+ * Pareto frontier of plotted points: a point is on the frontier when no other
+ * point is both no more expensive and no lower scoring, with at least one of
+ * the two strict. Identical price/score ties therefore both stay on it.
+ * Input order is preserved in the result.
+ */
+export function computeParetoFrontier<T extends { priceUsdPer1m: number; score: number }>(
+  points: readonly T[],
+): T[] {
+  return points.filter(
+    (point) =>
+      !points.some(
+        (other) =>
+          other !== point &&
+          other.priceUsdPer1m <= point.priceUsdPer1m &&
+          other.score >= point.score &&
+          (other.priceUsdPer1m < point.priceUsdPer1m || other.score > point.score),
+      ),
+  );
+}
+
+function splitLabPrefix(modelName: string): { lab: string; rest: string } | null {
+  const colon = modelName.indexOf(":");
+  if (colon <= 0) return null;
+  const lab = modelName.slice(0, colon).trim();
+  const rest = modelName.slice(colon + 1).trim();
+  if (!lab || !rest) return null;
+  return { lab, rest };
+}
+
+/**
+ * Deterministic lab/vendor for a model, as typed in the catalog: the colon
+ * prefix of the model name where present (e.g. "Anthropic"), else the model
+ * creator (a leading "~" is stripped), else the prefix of the model id before
+ * the first "/", else `fallback` (e.g. the selected offer's provider), else
+ * "Unknown".
+ */
+export function deriveLab(
+  modelName: string,
+  modelId?: string,
+  creator?: string | null,
+  fallback?: string | null,
+): string {
+  const prefixed = splitLabPrefix(modelName);
+  if (prefixed) return prefixed.lab;
+  const creatorLab = creator?.trim().replace(/^~/, "").trim();
+  if (creatorLab) return creatorLab;
+  const slash = modelId?.indexOf("/") ?? -1;
+  const idLab = slash > 0 ? (modelId?.slice(0, slash).trim().replace(/^~/, "").trim() ?? "") : "";
+  if (idLab) return idLab;
+  const fallbackLab = fallback?.trim();
+  if (fallbackLab) return fallbackLab;
+  return "Unknown";
+}
+
+/**
+ * Shortened on-chart display label: strip a lab prefix before a colon when
+ * the remainder is non-empty ("Anthropic: Claude Fable 5.2" -> "Claude Fable
+ * 5.2"; the lab remains readable from the bubble colour and legend), then
+ * apply the usual truncation.
+ */
+export function shortenModelLabel(modelName: string): string {
+  const prefixed = splitLabPrefix(modelName);
+  return truncateLabel(prefixed ? prefixed.rest : modelName);
 }
 
 /** Classic 1/2/5 "nice" step for a range split into roughly `targetTicks` intervals. */
@@ -243,6 +333,7 @@ export function buildBubblePlotData(input: BubblePlotInput): BubblePlotData {
   const points: BubblePoint[] = [];
   let omittedNoHeadlineScore = 0;
   let omittedNoFundableOffer = 0;
+  let omittedFreeOnlyModels = 0;
   let omittedNoAvailablePrice = 0;
 
   for (const model of uniqueModels) {
@@ -257,11 +348,22 @@ export function buildBubblePlotData(input: BubblePlotInput): BubblePlotData {
       omittedNoFundableOffer += 1;
       continue;
     }
+    // Paid only: free offerings never supply a bubble on the log price axis.
+    const paidOffers = offers.filter((offer) => offer.fundingClass !== "free");
+    if (paidOffers.length === 0) {
+      omittedFreeOnlyModels += 1;
+      continue;
+    }
     const priced: Array<{ offer: CatalogOffer; price: EffectivePrice }> = [];
-    for (const offer of offers) {
+    for (const offer of paidOffers) {
       const price = effectivePrice(offer, pricingCtx, model.name);
       const blended = price.effective.blended;
-      if (price.available && Number.isFinite(blended) && blended >= 0) {
+      if (
+        price.available &&
+        price.fundingClass !== "free" &&
+        Number.isFinite(blended) &&
+        blended > 0
+      ) {
         priced.push({ offer, price });
       }
     }
@@ -297,7 +399,18 @@ export function buildBubblePlotData(input: BubblePlotInput): BubblePlotData {
       labeled: labeled.has(model.id),
       scoreFetchedAt: headline.fetchedAt ?? null,
       offerFetchedAt: best.offer.sourceFetchedAt ?? null,
+      lab: deriveLab(model.name, model.id, model.creator, best.offer.provider),
+      displayLabel: shortenModelLabel(model.name),
+      onParetoFrontier: false,
     });
+  }
+
+  // Every Pareto-frontier bubble (over the plotted paid points) is labelled
+  // directly on the chart, in addition to caller-supplied labeledModelIds.
+  const frontierIds = new Set(computeParetoFrontier(points).map((point) => point.modelId));
+  for (const point of points) {
+    point.onParetoFrontier = frontierIds.has(point.modelId);
+    if (point.onParetoFrontier) point.labeled = true;
   }
 
   const headlineRange = fetchedRange(points.map((point) => point.scoreFetchedAt));
@@ -308,6 +421,7 @@ export function buildBubblePlotData(input: BubblePlotInput): BubblePlotData {
     unknownSpeedCount: points.filter((point) => point.speed === null).length,
     omittedNoHeadlineScore,
     omittedNoFundableOffer,
+    omittedFreeOnlyModels,
     omittedNoAvailablePrice,
     catalogGeneratedAt: catalog.generatedAt,
     headlineScoreFetchedFrom: headlineRange.from,
@@ -318,11 +432,16 @@ export function buildBubblePlotData(input: BubblePlotInput): BubblePlotData {
 }
 
 function omittedTotal(data: BubblePlotData): number {
-  return data.omittedNoHeadlineScore + data.omittedNoFundableOffer + data.omittedNoAvailablePrice;
+  return (
+    data.omittedNoHeadlineScore +
+    data.omittedNoFundableOffer +
+    (data.omittedFreeOnlyModels ?? 0) +
+    data.omittedNoAvailablePrice
+  );
 }
 
 export function bubblePlotAltText(data: BubblePlotData): string {
-  return `Bubble plot of effective blended price in USD per 1M tokens (horizontal axis, asinh scale) versus headline AA Intelligence Index (vertical axis). Each bubble is one model; bubble area is proportional to speed in output tokens per second. ${data.points.length} models plotted, ${omittedTotal(data)} omitted.`;
+  return `Bubble plot of effective blended price in USD per 1M tokens (horizontal axis, log scale) versus headline AA Intelligence Index (vertical axis). Each bubble is one model coloured by lab; bubble area is proportional to speed in output tokens per second. ${data.points.length} models plotted, ${omittedTotal(data)} omitted.`;
 }
 
 function formatFetchedRange(from: string | null, to: string | null): string {
@@ -334,18 +453,22 @@ function formatFetchedRange(from: string | null, to: string | null): string {
 
 export function bubblePlotCaption(data: BubblePlotData): string {
   const plotted = data.points.length;
+  const frontierCount = computeParetoFrontier(data.points).length;
   const omittedParts = [
     `${data.omittedNoHeadlineScore} with no headline AA Intelligence Index score`,
     `${data.omittedNoFundableOffer} with a headline score but no fundable offer`,
-    `${data.omittedNoAvailablePrice} with fundable offers but no available effective price`,
+    `${data.omittedFreeOnlyModels ?? 0} with a headline score but only free fundable offers (free offerings are excluded from this plot)`,
+    `${data.omittedNoAvailablePrice} with paid fundable offers but no available positive effective price`,
   ];
   return [
     `Bubble plot: one bubble per model (${plotted} plotted of ${data.totalModels} catalog models), ` +
-      `positioned by the selected best fundable offer's effective blended price in USD per 1M tokens ` +
-      `(x, asinh scale with a $0.10 knee; tick labels are true prices) and headline AA Intelligence Index (y). ` +
+      `positioned by the selected best paid fundable offer's effective blended price in USD per 1M tokens ` +
+      `(x, log scale; tick labels are true prices) and headline AA Intelligence Index (y). ` +
       `Bubble area is proportional to speed in output tokens/s (legend references: 25, 100, and 400 tok/s); ` +
       `${data.unknownSpeedCount} plotted model(s) have unknown speed and are drawn as hollow dashed bubbles ` +
       `of a fixed size that is not to scale. ` +
+      `Bubble colour identifies the lab (see legend); ${frontierCount} Pareto-frontier model(s) and category picks ` +
+      `are labelled by shortened display name. ` +
       `Omitted: ${omittedParts.join("; ")}. ` +
       `Data: catalog generated ${data.catalogGeneratedAt}; headline AA scores fetched ` +
       `${formatFetchedRange(data.headlineScoreFetchedFrom, data.headlineScoreFetchedTo)}; ` +
@@ -392,22 +515,41 @@ function computeScoreScale(points: BubblePoint[]): ScoreScale {
   return { lo: round(tickLo, 6), hi: round(tickHi, 6), ticks };
 }
 
-interface PriceScale {
-  topPrice: number;
+export interface PriceScale {
+  /** Domain in log10(price) units, padded slightly beyond the extreme decades. */
+  loLog: number;
+  hiLog: number;
+  /** True-price ticks: 1/2/5 x 10^k within the domain (never $0). */
   ticks: number[];
-  step: number;
 }
 
-function computePriceScale(points: BubblePoint[]): PriceScale {
-  const maxPrice = points.reduce((acc, point) => Math.max(acc, point.priceUsdPer1m), 0);
-  const displayMax = maxPrice > 0 ? maxPrice : 1;
-  const step = niceStep(displayMax, 5) || 0.2;
-  const count = Math.max(1, Math.ceil(round(displayMax / step, 9)));
-  const ticks: number[] = [];
-  for (let index = 0; index <= count; index += 1) {
-    ticks.push(round(index * step, 10));
+export function computePriceScale(
+  points: readonly Pick<BubblePoint, "priceUsdPer1m">[],
+): PriceScale {
+  const logs = points
+    .map((point) => point.priceUsdPer1m)
+    .filter((price) => Number.isFinite(price) && price > 0)
+    .map((price) => Math.log10(price));
+  let loExp = -1;
+  let hiExp = 1;
+  if (logs.length > 0) {
+    loExp = Math.floor(Math.min(...logs));
+    hiExp = Math.ceil(Math.max(...logs));
+    if (hiExp <= loExp) hiExp = loExp + 1;
   }
-  return { topPrice: ticks[ticks.length - 1] ?? 1, ticks, step };
+  const pad = (hiExp - loExp) * 0.05;
+  const loLog = loExp - pad;
+  const hiLog = hiExp + pad;
+  const ticks: number[] = [];
+  for (let exponent = loExp; exponent <= hiExp; exponent += 1) {
+    for (const mantissa of [1, 2, 5]) {
+      const logValue = exponent + Math.log10(mantissa);
+      if (logValue >= loLog - 1e-9 && logValue <= hiLog + 1e-9) {
+        ticks.push(round(mantissa * 10 ** exponent, 10));
+      }
+    }
+  }
+  return { loLog, hiLog, ticks };
 }
 
 function coord(value: number): string {
@@ -419,10 +561,10 @@ function formatScoreTick(value: number): string {
   return trimmed === "-0" || trimmed === "" ? "0" : trimmed;
 }
 
-function formatPriceTick(value: number, step: number): string {
-  if (value === 0) return "$0";
-  const decimals = step >= 10 ? 0 : step >= 1 ? 1 : step >= 0.01 ? 2 : step >= 0.001 ? 3 : 4;
-  return `$${value.toFixed(decimals)}`;
+function formatPriceTick(value: number): string {
+  // Ticks are 1/2/5 x 10^k, so two significant digits always suffice
+  // ($0.1, $0.02, $0.005, $1, $10, $100); Number() drops trailing zeros.
+  return `$${Number(value.toPrecision(2))}`;
 }
 
 function truncateLabel(name: string): string {
@@ -430,31 +572,125 @@ function truncateLabel(name: string): string {
   return `${name.slice(0, LABEL_MAX_CHARS - 1).trimEnd()}…`;
 }
 
+interface LabColor {
+  fill: string;
+  stroke: string;
+}
+
+function hslToHex(hue: number, saturation: number, lightness: number): string {
+  const h = (((hue % 360) + 360) % 360) / 360;
+  const s = saturation / 100;
+  const l = lightness / 100;
+  const channel = (p: number, q: number, t: number) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const toHex = (value: number) =>
+    Math.round(Math.min(1, Math.max(0, value)) * 255)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${toHex(channel(p, q, h + 1 / 3))}${toHex(channel(p, q, h))}${toHex(channel(p, q, h - 1 / 3))}`;
+}
+
+/**
+ * Deterministic lab colours: labs are sorted, then hues are spread by the
+ * golden angle so neighbouring labs in the legend land far apart on the
+ * colour wheel. The same sorted lab set always yields the same mapping, for
+ * both bubbles and legend swatches.
+ */
+function assignLabColors(labs: readonly string[]): Map<string, LabColor> {
+  const colors = new Map<string, LabColor>();
+  labs.forEach((lab, index) => {
+    const hue = (index * 137.508) % 360;
+    colors.set(lab, {
+      fill: hslToHex(hue, 65, 62),
+      stroke: hslToHex(hue, 70, 34),
+    });
+  });
+  return colors;
+}
+
 export function renderBubblePlotSvg(data: BubblePlotData): string {
   const scoreScale = computeScoreScale(data.points);
   const priceScale = computePriceScale(data.points);
   const plotWidth = PLOT_RIGHT - PLOT_LEFT;
   const plotHeight = PLOT_BOTTOM - PLOT_TOP;
-  const topScale = priceScaleValue(priceScale.topPrice) || 1;
-  const xFor = (price: number) => PLOT_LEFT + (priceScaleValue(price) / topScale) * plotWidth;
+  const xFor = (price: number) => {
+    const scaleValue = priceScaleValue(price);
+    if (!Number.isFinite(scaleValue)) return PLOT_LEFT;
+    return (
+      PLOT_LEFT +
+      ((scaleValue - priceScale.loLog) / (priceScale.hiLog - priceScale.loLog)) * plotWidth
+    );
+  };
   const yFor = (score: number) =>
     PLOT_BOTTOM - ((score - scoreScale.lo) / (scoreScale.hi - scoreScale.lo)) * plotHeight;
 
+  // Only positive paid prices can be drawn on the log axis. The builder
+  // already guarantees this; the filter keeps hand-built data safe too.
+  const drawnPoints = data.points.filter(
+    (point) => Number.isFinite(point.priceUsdPer1m) && point.priceUsdPer1m > 0,
+  );
+  const labOf = (point: BubblePoint): string =>
+    point.lab?.trim() ? point.lab : deriveLab(point.modelName, point.modelId);
+  const labs = [...new Set(drawnPoints.map(labOf))].sort(compareStrings);
+  const labColors = assignLabColors(labs);
+  const frontierIds = new Set(computeParetoFrontier(drawnPoints).map((point) => point.modelId));
+
+  // Lab legend layout (chips flow left-to-right, wrapping by row) is computed
+  // up front so the SVG height can grow deterministically with the lab count.
+  const speedLegendY = PLOT_BOTTOM + 84;
+  const labLegendTitleY = speedLegendY + 30;
+  interface LabChip {
+    lab: string;
+    cx: number;
+    cy: number;
+  }
+  const labChips: LabChip[] = [];
+  {
+    let cursorX = PLOT_LEFT;
+    let rowY = labLegendTitleY + 16;
+    for (const lab of labs) {
+      const chipWidth = 12 + 6 + lab.length * 6.1 + 18;
+      if (cursorX + chipWidth > PLOT_RIGHT && cursorX > PLOT_LEFT) {
+        cursorX = PLOT_LEFT;
+        rowY += 20;
+      }
+      labChips.push({ lab, cx: cursorX + 6, cy: rowY });
+      cursorX += chipWidth;
+    }
+  }
+  const labLegendBottom =
+    labChips.length > 0
+      ? (labChips[labChips.length - 1]?.cy ?? labLegendTitleY) + 10
+      : labLegendTitleY;
+  const svgHeight = Math.max(BUBBLE_PLOT_HEIGHT, labLegendBottom + 18);
+
   const alt = bubblePlotAltText(data);
   const desc =
-    `Scatter bubble plot of ${data.points.length} models. Horizontal axis: effective blended price in USD per 1M tokens ` +
-    `for each model's selected best fundable offer, on an asinh scale with a $0.10 knee (tick labels are true prices; $0 sits on the axis). ` +
+    `Scatter bubble plot of ${drawnPoints.length} models. Horizontal axis: effective blended price in USD per 1M tokens ` +
+    `for each model's selected best paid fundable offer, on a log scale (tick labels are true prices; free offerings are excluded). ` +
     `Vertical axis: headline AA Intelligence Index score. ` +
-    `Bubble area is proportional to speed in output tokens per second, with legend references at 25, 100, and 400 tok/s. ` +
+    `Bubble area is proportional to speed in output tokens per second, with legend references at 25, 100, and 400 tok/s, ` +
+    `and bubble colour identifies the lab (see legend). ` +
     `${data.unknownSpeedCount} plotted model(s) have unknown speed and use hollow dashed bubbles of fixed size, not to scale. ` +
     `Omitted: ${data.omittedNoHeadlineScore} with no headline score, ${data.omittedNoFundableOffer} with no fundable offer, ` +
-    `${data.omittedNoAvailablePrice} with no available effective price. Category picks and the frontier are labelled by name; ` +
-    `every bubble names its model and values in its title. The report tables are authoritative.`;
+    `${data.omittedFreeOnlyModels ?? 0} with only free fundable offers, ` +
+    `${data.omittedNoAvailablePrice} with no available positive effective price. ` +
+    `Pareto-frontier bubbles and category picks are labelled with shortened display names; ` +
+    `every bubble names its full model and values in its title, with its lab in the legend. The report tables are authoritative.`;
 
   const lines: string[] = [];
   lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
   lines.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${BUBBLE_PLOT_WIDTH}" height="${BUBBLE_PLOT_HEIGHT}" viewBox="0 0 ${BUBBLE_PLOT_WIDTH} ${BUBBLE_PLOT_HEIGHT}" role="img" aria-label="${xmlEscape(alt)}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${BUBBLE_PLOT_WIDTH}" height="${svgHeight}" viewBox="0 0 ${BUBBLE_PLOT_WIDTH} ${svgHeight}" role="img" aria-label="${xmlEscape(alt)}">`,
   );
   lines.push(`<title>${xmlEscape(alt)}</title>`);
   lines.push(`<desc>${xmlEscape(desc)}</desc>`);
@@ -462,13 +698,13 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
     `<defs><clipPath id="bubble-plot-clip"><rect x="${PLOT_LEFT}" y="${PLOT_TOP}" width="${plotWidth}" height="${plotHeight}"/></clipPath></defs>`,
   );
   lines.push(
-    `<rect x="0" y="0" width="${BUBBLE_PLOT_WIDTH}" height="${BUBBLE_PLOT_HEIGHT}" fill="#ffffff"/>`,
+    `<rect x="0" y="0" width="${BUBBLE_PLOT_WIDTH}" height="${svgHeight}" fill="#ffffff"/>`,
   );
   lines.push(
     `<text x="${PLOT_LEFT}" y="30" font-family="sans-serif" font-size="20" font-weight="bold" fill="#111111">Model landscape: effective price vs intelligence</text>`,
   );
   lines.push(
-    `<text x="${PLOT_LEFT}" y="48" font-family="sans-serif" font-size="12" fill="#444444">One bubble per model (selected best fundable offer) · bubble area ∝ speed in output tok/s · hollow dashed = speed unknown</text>`,
+    `<text x="${PLOT_LEFT}" y="48" font-family="sans-serif" font-size="12" fill="#444444">One bubble per model (best paid offer) · log price axis · colour = lab · area ∝ speed · hollow dashed = speed unknown</text>`,
   );
 
   for (const tick of priceScale.ticks) {
@@ -487,9 +723,12 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
   // Bubbles (clipped to the plot area), in deterministic modelId order.
   lines.push(`<g clip-path="url(#bubble-plot-clip)">`);
   const labelLines: string[] = [];
-  for (const point of data.points) {
+  const placedLabels: Array<{ x: number; y: number; halfWidth: number }> = [];
+  for (const point of drawnPoints) {
     const cx = xFor(point.priceUsdPer1m);
     const cy = yFor(point.score);
+    const lab = labOf(point);
+    const labColor = labColors.get(lab) ?? { fill: "#999999", stroke: "#666666" };
     const speedText =
       point.speed !== null
         ? `speed ${point.speed.toFixed(1)} output tok/s`
@@ -499,26 +738,50 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
       `effective ${formatUsd(point.priceUsdPer1m)}/1M tokens, ${speedText}, ` +
       `${point.fundingClass} via ${point.fundingSourceId} (${point.offerId})`;
     const known = point.speed !== null;
-    const fill = known ? "#0072b2" : "#ffffff";
+    // Known speed: lab-coloured fill. Unknown speed: hollow white fill with a
+    // dashed lab-coloured stroke, so shape/stroke still distinguish it.
+    const fill = known ? labColor.fill : "#ffffff";
     const fillOpacity = known ? "0.55" : "0.9";
-    const stroke = known ? "#00537f" : "#333333";
+    const stroke = labColor.stroke;
     const dash = known ? "" : ` stroke-dasharray="4 3"`;
     const strokeWidth = known ? "1.2" : "1.6";
-    lines.push(`<g data-model-id="${xmlEscape(point.modelId)}">`);
+    lines.push(`<g data-model-id="${xmlEscape(point.modelId)}" data-lab="${xmlEscape(lab)}">`);
     lines.push(`<title>${xmlEscape(title)}</title>`);
     lines.push(
       `<circle cx="${coord(cx)}" cy="${coord(cy)}" r="${coord(point.radiusPx)}" fill="${fill}" fill-opacity="${fillOpacity}" stroke="${stroke}" stroke-width="${strokeWidth}"${dash}/>`,
     );
     lines.push(`</g>`);
-    if (point.labeled) {
-      const label = truncateLabel(point.modelName);
-      const estimate = label.length * 6.1;
-      const minX = PLOT_LEFT + estimate / 2;
-      const maxX = PLOT_RIGHT - estimate / 2;
+    const showLabel = point.labeled || point.onParetoFrontier || frontierIds.has(point.modelId);
+    if (showLabel) {
+      const label = point.displayLabel?.trim()
+        ? point.displayLabel
+        : shortenModelLabel(point.modelName);
+      const halfWidth = (label.length * 6.1) / 2;
+      const minX = PLOT_LEFT + halfWidth;
+      const maxX = PLOT_RIGHT - halfWidth;
       const labelX =
         minX <= maxX ? Math.min(Math.max(cx, minX), maxX) : (PLOT_LEFT + PLOT_RIGHT) / 2;
       const aboveY = cy - point.radiusPx - 7;
-      const labelY = aboveY < PLOT_TOP + 12 ? cy + point.radiusPx + 16 : aboveY;
+      const belowY = cy + point.radiusPx + 16;
+      const candidates =
+        aboveY < PLOT_TOP + 12
+          ? [belowY, belowY + 13, belowY + 26, belowY + 39]
+          : [aboveY, belowY, aboveY - 13, belowY + 13, aboveY - 26, belowY + 26];
+      // Greedily take the first candidate that does not collide with a label
+      // already placed (frontier labels cluster along the top-left staircase).
+      let labelY = candidates[0] ?? aboveY;
+      for (const candidate of candidates) {
+        const collides = placedLabels.some(
+          (placed) =>
+            Math.abs(placed.y - candidate) < 13 &&
+            Math.abs(placed.x - labelX) < placed.halfWidth + halfWidth - 2,
+        );
+        if (!collides) {
+          labelY = candidate;
+          break;
+        }
+      }
+      placedLabels.push({ x: labelX, y: labelY, halfWidth });
       labelLines.push(
         `<text x="${coord(labelX)}" y="${coord(labelY)}" font-family="sans-serif" font-size="11" fill="#111111" text-anchor="middle">${xmlEscape(label)}</text>`,
       );
@@ -526,7 +789,7 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
   }
   lines.push(`</g>`);
   lines.push(...labelLines);
-  if (data.points.length === 0) {
+  if (drawnPoints.length === 0) {
     lines.push(
       `<text x="${coord((PLOT_LEFT + PLOT_RIGHT) / 2)}" y="${coord((PLOT_TOP + PLOT_BOTTOM) / 2)}" font-family="sans-serif" font-size="13" fill="#444444" text-anchor="middle">No models could be plotted (see caption for omission counts).</text>`,
     );
@@ -538,7 +801,7 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
 
   for (const tick of priceScale.ticks) {
     lines.push(
-      `<text x="${coord(xFor(tick))}" y="${PLOT_BOTTOM + 18}" font-family="sans-serif" font-size="11" fill="#111111" text-anchor="middle">${xmlEscape(formatPriceTick(tick, priceScale.step))}</text>`,
+      `<text x="${coord(xFor(tick))}" y="${PLOT_BOTTOM + 18}" font-family="sans-serif" font-size="11" fill="#111111" text-anchor="middle">${xmlEscape(formatPriceTick(tick))}</text>`,
     );
   }
   for (const tick of scoreScale.ticks) {
@@ -547,14 +810,15 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
     );
   }
   lines.push(
-    `<text x="${coord((PLOT_LEFT + PLOT_RIGHT) / 2)}" y="${PLOT_BOTTOM + 42}" font-family="sans-serif" font-size="13" fill="#111111" text-anchor="middle">Effective blended price (USD per 1M tokens, asinh scale)</text>`,
+    `<text x="${coord((PLOT_LEFT + PLOT_RIGHT) / 2)}" y="${PLOT_BOTTOM + 42}" font-family="sans-serif" font-size="13" fill="#111111" text-anchor="middle">Effective blended price (USD per 1M tokens, log scale)</text>`,
   );
   lines.push(
     `<text x="26" y="${coord((PLOT_TOP + PLOT_BOTTOM) / 2)}" font-family="sans-serif" font-size="13" fill="#111111" text-anchor="middle" transform="rotate(-90 26 ${coord((PLOT_TOP + PLOT_BOTTOM) / 2)})">Artificial Analysis Intelligence Index (headline score)</text>`,
   );
 
   // Bubble-size legend: at least three known reference speeds, plus the hollow style.
-  const legendY = BUBBLE_PLOT_HEIGHT - 56;
+  // Swatches are neutral grey: size only, colour here carries no lab meaning.
+  const legendY = speedLegendY;
   lines.push(
     `<text x="${PLOT_LEFT}" y="${legendY - 18}" font-family="sans-serif" font-size="11" font-weight="bold" fill="#111111">Bubble area = speed (output tokens/s):</text>`,
   );
@@ -578,7 +842,7 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
     const cx = slotX + item.radius;
     if (item.known) {
       lines.push(
-        `<circle cx="${coord(cx)}" cy="${legendY}" r="${coord(item.radius)}" fill="#0072b2" fill-opacity="0.55" stroke="#00537f" stroke-width="1.2"/>`,
+        `<circle cx="${coord(cx)}" cy="${legendY}" r="${coord(item.radius)}" fill="#999999" fill-opacity="0.55" stroke="#666666" stroke-width="1.2"/>`,
       );
     } else {
       lines.push(
@@ -590,6 +854,20 @@ export function renderBubblePlotSvg(data: BubblePlotData): string {
     );
     slotX += slotWidths[index] ?? 150;
   });
+
+  // Lab legend: one swatch per lab (sorted), using the same deterministic
+  // colours as the bubbles. Unknown-speed bubbles match by dashed stroke.
+  if (labChips.length > 0) {
+    lines.push(
+      `<text x="${PLOT_LEFT}" y="${labLegendTitleY}" font-family="sans-serif" font-size="11" font-weight="bold" fill="#111111">Bubble colour = lab:</text>`,
+    );
+    for (const chip of labChips) {
+      const color = labColors.get(chip.lab) ?? { fill: "#999999", stroke: "#666666" };
+      lines.push(
+        `<g data-lab-legend="${xmlEscape(chip.lab)}"><circle cx="${coord(chip.cx)}" cy="${coord(chip.cy)}" r="5" fill="${color.fill}" fill-opacity="0.55" stroke="${color.stroke}" stroke-width="1.2"/><text x="${coord(chip.cx + 11)}" y="${coord(chip.cy + 4)}" font-family="sans-serif" font-size="11" fill="#111111">${xmlEscape(chip.lab)}</text></g>`,
+      );
+    }
+  }
 
   lines.push(`</svg>`);
   return `${lines.join("\n")}\n`;

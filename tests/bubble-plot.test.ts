@@ -2,18 +2,22 @@ import { describe, expect, test } from "bun:test";
 import { defaultConfig } from "../src/config/defaults";
 import type { CleverfitConfig } from "../src/config/types";
 import {
-  asinhToPrice,
   BUBBLE_PLOT_FILENAME,
   type BubblePlotData,
+  type BubblePoint,
   bubblePlotAltText,
   bubblePlotCaption,
   buildBubblePlotData,
+  computeParetoFrontier,
+  computePriceScale,
+  deriveLab,
   HEADLINE_SCORE_NAME,
+  log10ToPrice,
   niceStep,
-  PRICE_ASINH_KNEE_USD,
   priceScaleValue,
   radiusForSpeed,
   renderBubblePlotSvg,
+  shortenModelLabel,
   UNKNOWN_SPEED_RADIUS_PX,
   xmlEscape,
 } from "../src/report/bubble-plot";
@@ -162,14 +166,53 @@ describe("bubble scale math", () => {
     expect(radiusForSpeed(Number.POSITIVE_INFINITY)).toBe(0);
   });
 
-  test("asinh price scale fixes $0 and round-trips", () => {
-    expect(priceScaleValue(0)).toBe(0);
-    expect(priceScaleValue(PRICE_ASINH_KNEE_USD)).toBeCloseTo(Math.asinh(1), 12);
-    for (const value of [0.0031, 0.1, 0.5, 2.5, 15]) {
-      expect(asinhToPrice(priceScaleValue(value))).toBeCloseTo(value, 8);
+  test("log10 price scale: equal ratios are equal distances, round-trips, and $0 has no position", () => {
+    expect(priceScaleValue(0.1)).toBeCloseTo(-1, 12);
+    expect(priceScaleValue(1)).toBeCloseTo(0, 12);
+    expect(priceScaleValue(10)).toBeCloseTo(1, 12);
+    expect(priceScaleValue(100)).toBeCloseTo(2, 12);
+    // A 10x step always spans exactly one log10 unit, wherever it starts.
+    expect(priceScaleValue(1) - priceScaleValue(0.1)).toBeCloseTo(1, 12);
+    expect(priceScaleValue(10) - priceScaleValue(1)).toBeCloseTo(1, 12);
+    expect(priceScaleValue(100) - priceScaleValue(10)).toBeCloseTo(1, 12);
+    expect(priceScaleValue(2) - priceScaleValue(0.2)).toBeCloseTo(1, 12);
+    for (const value of [0.0031, 0.02, 0.5, 2.5, 15, 250]) {
+      expect(log10ToPrice(priceScaleValue(value))).toBeCloseTo(value, 8);
     }
-    expect(priceScaleValue(1)).toBeLessThan(priceScaleValue(2));
-    expect(priceScaleValue(2)).toBeLessThan(priceScaleValue(4));
+    expect(priceScaleValue(0)).toBeNaN();
+    expect(priceScaleValue(-3)).toBeNaN();
+    expect(priceScaleValue(Number.NaN)).toBeNaN();
+    expect(priceScaleValue(Number.POSITIVE_INFINITY)).toBeNaN();
+  });
+
+  test("price axis ticks are true 1/2/5 prices anchored on powers of ten, never $0", () => {
+    const ticksOf = (prices: number[]) =>
+      computePriceScale(prices.map((priceUsdPer1m) => ({ priceUsdPer1m }))).ticks.map((tick) =>
+        tick.toPrecision(6),
+      );
+    expect(ticksOf([0.1055, 10.55])).toEqual(
+      [
+        "0.100000",
+        "0.200000",
+        "0.500000",
+        "1.00000",
+        "2.00000",
+        "5.00000",
+        "10.0000",
+        "20.0000",
+        "50.0000",
+        "100.000",
+      ].map((v) => Number(v).toPrecision(6)),
+    );
+    expect(ticksOf([])).toEqual([0.1, 0.2, 0.5, 1, 2, 5, 10].map((v) => v.toPrecision(6)));
+    expect(ticksOf([1])).toEqual([1, 2, 5, 10].map((v) => v.toPrecision(6)));
+    for (const tick of computePriceScale([{ priceUsdPer1m: 0.1055 }, { priceUsdPer1m: 10.55 }])
+      .ticks) {
+      expect(tick).toBeGreaterThan(0);
+      // Mantissa is 1, 2, or 5 in some decade.
+      const mantissa = tick / 10 ** Math.floor(Math.log10(tick));
+      expect([1, 2, 5]).toContain(Number(mantissa.toPrecision(6)));
+    }
   });
 
   test("niceStep follows the 1/2/5 series", () => {
@@ -181,7 +224,7 @@ describe("bubble scale math", () => {
 });
 
 describe("bubble data builder", () => {
-  test("one bubble per model using funding order, then lowest price, then offer id", () => {
+  test("one bubble per model using paid funding order, then lowest price, then offer id (free offers excluded)", () => {
     const free = offer({
       id: "opencode/free-x/free",
       modelId: "acme/multi",
@@ -208,11 +251,12 @@ describe("bubble data builder", () => {
     });
     const data = build(cat);
     expect(data.points).toHaveLength(1);
-    // Funding order puts free first: the free offer wins even at a $0.90 list
-    // input price, ahead of the cheaper subscription and payg offers.
-    expect(data.points[0]?.offerId).toBe("opencode/free-x/free");
-    expect(data.points[0]?.fundingClass).toBe("free");
-    expect(data.points[0]?.priceUsdPer1m).toBeCloseTo(0.9, 10);
+    // Free offerings are excluded from the plot: the best *paid* fundable
+    // offer wins, by funding order (subscription before payg) then price.
+    expect(data.points[0]?.offerId).toBe("opencode-go/multi/go");
+    expect(data.points[0]?.fundingClass).toBe("subscription");
+    // Subscription effective input price: $0.20 list x $10 plan / $10 allowance.
+    expect(data.points[0]?.priceUsdPer1m).toBeCloseTo(0.2, 10);
     expect(data.points[0]?.score).toBe(42);
     expect(data.points[0]?.speed).toBe(100);
     expect(data.points[0]?.radiusPx).toBe(20);
@@ -284,12 +328,84 @@ describe("bubble data builder", () => {
     expect(data.totalModels).toBe(4);
     expect(data.omittedNoHeadlineScore).toBe(1);
     expect(data.omittedNoFundableOffer).toBe(1);
+    expect(data.omittedFreeOnlyModels).toBe(0);
     expect(data.omittedNoAvailablePrice).toBe(1);
     const caption = bubblePlotCaption(data);
     expect(caption).toContain("1 plotted of 4 catalog models");
     expect(caption).toContain("1 with no headline AA Intelligence Index score");
     expect(caption).toContain("1 with a headline score but no fundable offer");
-    expect(caption).toContain("1 with fundable offers but no available effective price");
+    expect(caption).toContain(
+      "1 with paid fundable offers but no available positive effective price",
+    );
+    expect(caption).toContain("0 with a headline score but only free fundable offers");
+  });
+
+  test("free-only models are omitted and counted separately; a paid $0 offer is an unavailable-price omission", () => {
+    const freeOffer = (id: string, modelId: string) =>
+      offer({
+        id,
+        modelId,
+        provider: "opencode",
+        fundingSourceId: "free",
+        fundingClass: "free",
+        price: price(0.4),
+      });
+    const unavailableSub = offer({
+      id: "opencode-go/freeplus/go",
+      modelId: "acme/free-plus-unavailable",
+      provider: "opencode-go",
+      fundingSourceId: "go",
+      fundingClass: "subscription",
+      price: price(0.5),
+      // No allowance: the paid effective price is unavailable.
+    });
+    const cat = catalog({
+      models: [
+        model("acme/free-only", "Free Only"),
+        model("acme/free-plus-zero", "Free Plus Zero"),
+        model("acme/free-plus-unavailable", "Free Plus Unavailable"),
+        model("acme/ok-paid", "OK Paid"),
+      ],
+      offers: [
+        freeOffer("opencode/free-only/free", "acme/free-only"),
+        freeOffer("opencode/free-plus-zero/free", "acme/free-plus-zero"),
+        paygOffer("openrouter/free-plus-zero/openrouter", "acme/free-plus-zero", 0),
+        freeOffer("opencode/free-plus-unavailable/free", "acme/free-plus-unavailable"),
+        unavailableSub,
+        freeOffer("opencode/ok-paid/free", "acme/ok-paid"),
+        paygOffer("openrouter/ok-paid/openrouter", "acme/ok-paid", 1),
+      ],
+      scores: [
+        headline("acme/free-only", 50, 25),
+        headline("acme/free-plus-zero", 50, 25),
+        headline("acme/free-plus-unavailable", 50, 25),
+        headline("acme/ok-paid", 50, 25),
+      ],
+    });
+    const data = build(cat);
+    expect(data.points.map((point) => point.modelId)).toEqual(["acme/ok-paid"]);
+    expect(data.points[0]?.fundingClass).toBe("payg");
+    expect(data.totalModels).toBe(4);
+    expect(data.omittedFreeOnlyModels).toBe(1);
+    // Models that DO have a paid fundable offer, but no positive available
+    // paid price ($0, or an unavailable subscription price), are not free-only.
+    expect(data.omittedNoAvailablePrice).toBe(2);
+    expect(data.omittedNoHeadlineScore).toBe(0);
+    expect(data.omittedNoFundableOffer).toBe(0);
+    const accounted =
+      data.points.length +
+      data.omittedNoHeadlineScore +
+      data.omittedNoFundableOffer +
+      data.omittedFreeOnlyModels +
+      data.omittedNoAvailablePrice;
+    expect(accounted).toBe(data.totalModels);
+    const caption = bubblePlotCaption(data);
+    expect(caption).toContain(
+      "1 with a headline score but only free fundable offers (free offerings are excluded from this plot)",
+    );
+    expect(caption).toContain("selected best paid fundable offer");
+    expect(caption).toContain("(x, log scale; tick labels are true prices)");
+    expect(bubblePlotAltText(data)).toContain("1 models plotted, 3 omitted");
   });
 
   test("unknown speed is plotted hollow, and speed falls back like the tables", () => {
@@ -348,13 +464,117 @@ describe("bubble data builder", () => {
   });
 });
 
+describe("Pareto frontier computation", () => {
+  const pt = (modelId: string, priceUsdPer1m: number, score: number) => ({
+    modelId,
+    priceUsdPer1m,
+    score,
+  });
+
+  test("a point is on the frontier unless another point is no pricier and no lower scoring with one strict", () => {
+    const points = [
+      pt("cheapest", 0.5, 5),
+      pt("a", 1, 10),
+      pt("b", 2, 20),
+      pt("c", 3, 30),
+      pt("dominated-same-price", 2, 15),
+      pt("dominated-pricier-lower", 4, 25),
+      pt("tie-with-c", 3, 30),
+      pt("dominated-by-cheapest-tie-score", 2, 5),
+    ];
+    expect(computeParetoFrontier(points).map((point) => point.modelId)).toEqual([
+      "cheapest",
+      "a",
+      "b",
+      "c",
+      "tie-with-c",
+    ]);
+  });
+
+  test("identical price and score do not dominate each other; empty input is empty", () => {
+    expect(computeParetoFrontier([])).toEqual([]);
+    const points = [pt("x", 1, 10), pt("y", 1, 10), pt("z", 1, 9)];
+    expect(computeParetoFrontier(points).map((point) => point.modelId)).toEqual(["x", "y"]);
+  });
+
+  test("builder marks frontier points onParetoFrontier and labeled, and carries lab + display label", () => {
+    const cat = catalog({
+      models: [
+        model("anthropic/fable", "Anthropic: Claude Fable 5.2"),
+        model("acme/mid", "Mid Model"),
+        model("acme/expensive", "Expensive Model"),
+        model("acme/expensive-tie", "Expensive Tie"),
+        model("acme/dominated", "Dominated Model"),
+      ],
+      offers: [
+        paygOffer("openrouter/fable/openrouter", "anthropic/fable", 0.1),
+        paygOffer("openrouter/mid/openrouter", "acme/mid", 1),
+        paygOffer("openrouter/expensive/openrouter", "acme/expensive", 10),
+        paygOffer("openrouter/expensive-tie/openrouter", "acme/expensive-tie", 10),
+        paygOffer("openrouter/dominated/openrouter", "acme/dominated", 2),
+      ],
+      scores: [
+        headline("anthropic/fable", 10, 25),
+        headline("acme/mid", 30, 25),
+        headline("acme/expensive", 50, 25),
+        headline("acme/expensive-tie", 50, 25),
+        headline("acme/dominated", 20, 25),
+      ],
+    });
+    const data = build(cat);
+    const byId = new Map(data.points.map((point) => [point.modelId, point]));
+    expect(byId.get("anthropic/fable")?.onParetoFrontier).toBe(true);
+    expect(byId.get("anthropic/fable")?.labeled).toBe(true);
+    expect(byId.get("anthropic/fable")?.lab).toBe("Anthropic");
+    expect(byId.get("anthropic/fable")?.displayLabel).toBe("Claude Fable 5.2");
+    expect(byId.get("acme/mid")?.onParetoFrontier).toBe(true);
+    expect(byId.get("acme/expensive")?.onParetoFrontier).toBe(true);
+    expect(byId.get("acme/expensive-tie")?.onParetoFrontier).toBe(true);
+    expect(byId.get("acme/dominated")?.onParetoFrontier).toBe(false);
+    expect(byId.get("acme/dominated")?.labeled).toBe(false);
+    expect(byId.get("acme/mid")?.lab).toBe("acme");
+    // Explicit labeledModelIds (category picks) still label non-frontier points.
+    const picked = build(cat, testConfig(), ["acme/dominated"]);
+    expect(picked.points.find((point) => point.modelId === "acme/dominated")?.labeled).toBe(true);
+  });
+});
+
+describe("lab derivation and display-label shortening", () => {
+  test("deriveLab prefers the colon prefix, then creator (as typed, ~ stripped), then the model-id prefix", () => {
+    expect(deriveLab("Anthropic: Claude Fable 5.2", "anthropic/claude-fable-5.2")).toBe(
+      "Anthropic",
+    );
+    expect(deriveLab("Google: Gemini X", "~google/gemini-x", "~google")).toBe("Google");
+    expect(deriveLab("Plain Name", "anthropic/claude-plain")).toBe("anthropic");
+    expect(deriveLab("Plain Name", "~anthropic/claude-plain")).toBe("anthropic");
+    expect(deriveLab("Plain Name", "acme/plain", "~AcmeLabs")).toBe("AcmeLabs");
+    expect(deriveLab("Plain Name", "lonely", null, "openrouter")).toBe("openrouter");
+    expect(deriveLab("Plain Name", "lonely")).toBe("Unknown");
+    // Empty colon prefix or remainder falls through to the next source.
+    expect(deriveLab("Anthropic:", "anthropic/claude-x")).toBe("anthropic");
+    expect(deriveLab(": Something", "acme/something")).toBe("acme");
+  });
+
+  test("shortenModelLabel strips a non-empty lab prefix before a colon, then truncates", () => {
+    expect(shortenModelLabel("Anthropic: Claude Fable 5.2")).toBe("Claude Fable 5.2");
+    expect(shortenModelLabel("Anthropic: Fable 5.2")).toBe("Fable 5.2");
+    expect(shortenModelLabel("Plain Model Name")).toBe("Plain Model Name");
+    expect(shortenModelLabel("Anthropic:")).toBe("Anthropic:");
+    expect(shortenModelLabel(": Something")).toBe(": Something");
+    const long = shortenModelLabel(`Lab: ${"x".repeat(40)}`);
+    expect(long).toBe(`${"x".repeat(29)}…`);
+    expect(long.length).toBe(30);
+  });
+});
+
 describe("bubble SVG rendering", () => {
   function sampleData(): BubblePlotData {
     const cat = catalog({
       models: [model("acme/evil", `A <script>&"B" 'C'`), model("acme/plain", "Plain Model")],
       offers: [
         paygOffer("openrouter/evil/openrouter", "acme/evil", 1),
-        paygOffer("openrouter/plain/openrouter", "acme/plain", 0),
+        // A positive paid price: $0 offers are no longer plotted (log scale).
+        paygOffer("openrouter/plain/openrouter", "acme/plain", 0.5),
       ],
       scores: [headline("acme/evil", 50, 100), headline("acme/plain", 20, null)],
     });
@@ -372,12 +592,13 @@ describe("bubble SVG rendering", () => {
   test("carries axis units, a three-speed legend, and the hollow-speed entry", () => {
     const svg = renderBubblePlotSvg(sampleData());
     expect(svg).toContain("Artificial Analysis Intelligence Index (headline score)");
-    expect(svg).toContain("Effective blended price (USD per 1M tokens, asinh scale)");
+    expect(svg).toContain("Effective blended price (USD per 1M tokens, log scale)");
     // Price is the horizontal axis (label below the plot); intelligence is the
     // rotated vertical axis label.
     expect(svg).toContain(
-      'text-anchor="middle">Effective blended price (USD per 1M tokens, asinh scale)</text>',
+      'text-anchor="middle">Effective blended price (USD per 1M tokens, log scale)</text>',
     );
+    expect(svg.toLowerCase()).not.toContain("asinh");
     expect(svg).toContain('transform="rotate(-90 26 ');
     expect(svg).toContain(">Artificial Analysis Intelligence Index (headline score)</text>");
     expect(svg).toContain("Horizontal axis: effective blended price in USD per 1M tokens");
@@ -414,6 +635,9 @@ describe("bubble SVG rendering", () => {
     const svg = renderBubblePlotSvg(data);
     expect(svg).toContain("No models could be plotted");
     expect(svg).toContain(">25 tok/s<");
+    expect(svg).toContain(">$0.1<");
+    expect(svg).not.toContain(">$0<");
+    expect(svg.toLowerCase()).not.toContain("asinh");
     expect(bubblePlotAltText(data)).toContain("0 models plotted, 1 omitted");
   });
 
@@ -424,14 +648,170 @@ describe("bubble SVG rendering", () => {
     expect(caption).toContain("headline AA scores fetched 2026-01-02");
     expect(caption).toContain("selected offers fetched 2026-01-02");
     expect(caption).toContain("USD per 1M tokens");
-    expect(caption).toContain("(x, asinh scale with a $0.10 knee; tick labels are true prices)");
+    expect(caption).toContain("(x, log scale; tick labels are true prices)");
+    expect(caption).not.toContain("asinh");
     expect(caption).toContain("headline AA Intelligence Index (y)");
     expect(bubblePlotAltText(data)).toContain(
-      "effective blended price in USD per 1M tokens (horizontal axis, asinh scale) versus headline AA Intelligence Index (vertical axis)",
+      "effective blended price in USD per 1M tokens (horizontal axis, log scale) versus headline AA Intelligence Index (vertical axis)",
     );
+    expect(bubblePlotAltText(data)).not.toContain("asinh");
     expect(caption).toContain(
       "bubble area is proportional to speed".replace("bubble area", "Bubble area"),
     );
+  });
+
+  test("log x-axis geometry in the SVG: 10x price steps are equal distances and ticks are true prices", () => {
+    const cat = catalog({
+      models: [
+        model("acme/cheap", "Cheap"),
+        model("acme/mid", "Mid"),
+        model("acme/expensive", "Expensive"),
+      ],
+      offers: [
+        paygOffer("openrouter/cheap/openrouter", "acme/cheap", 0.1),
+        paygOffer("openrouter/mid/openrouter", "acme/mid", 1),
+        paygOffer("openrouter/expensive/openrouter", "acme/expensive", 10),
+      ],
+      scores: [
+        headline("acme/cheap", 40, 100),
+        headline("acme/mid", 40, 100),
+        headline("acme/expensive", 40, 100),
+      ],
+    });
+    const svg = renderBubblePlotSvg(build(cat));
+    const cxOf = (id: string) => {
+      const match = svg.match(new RegExp(`data-model-id="${id}"[\\s\\S]*?<circle cx="([0-9.]+)"`));
+      if (!match?.[1]) throw new Error(`no bubble for ${id}`);
+      return Number(match[1]);
+    };
+    // Effective prices are $0.1055 / $1.055 / $10.55 (5.5% PAYG fee): each
+    // step is exactly 10x, so the x distances must be (near-)equal.
+    const firstStep = cxOf("acme/mid") - cxOf("acme/cheap");
+    const secondStep = cxOf("acme/expensive") - cxOf("acme/mid");
+    expect(Math.abs(firstStep - secondStep)).toBeLessThan(0.1);
+    expect(firstStep).toBeGreaterThan(0);
+
+    const ticks = [...svg.matchAll(/<text x="([0-9.]+)" y="558"[^>]*>([^<]+)<\/text>/g)].map(
+      (match) => ({ x: Number(match[1]), label: match[2] ?? "" }),
+    );
+    const labels = ticks.map((tick) => tick.label);
+    expect(labels).toContain("$0.1");
+    expect(labels).toContain("$1");
+    expect(labels).toContain("$10");
+    expect(labels).toContain("$100");
+    expect(labels).not.toContain("$0");
+    expect(svg).not.toContain(">$0<");
+    const tickX = (label: string) => ticks.find((tick) => tick.label === label)?.x ?? Number.NaN;
+    const decadeStep1 = tickX("$1") - tickX("$0.1");
+    const decadeStep2 = tickX("$10") - tickX("$1");
+    const decadeStep3 = tickX("$100") - tickX("$10");
+    expect(Math.abs(decadeStep1 - decadeStep2)).toBeLessThan(0.1);
+    expect(Math.abs(decadeStep2 - decadeStep3)).toBeLessThan(0.1);
+    expect(svg.toLowerCase()).not.toContain("asinh");
+  });
+
+  test("every Pareto-frontier bubble is labelled (shortened) and lab colour has a matching legend swatch", () => {
+    const cat = catalog({
+      models: [
+        model("anthropic/fable", "Anthropic: Claude Fable 5.2"),
+        model("openai/gpt-x", "OpenAI: GPT-X"),
+        model("google/gemini-y", "Google: Gemini-Y"),
+      ],
+      offers: [
+        paygOffer("openrouter/fable/openrouter", "anthropic/fable", 1),
+        paygOffer("openrouter/gpt-x/openrouter", "openai/gpt-x", 2),
+        paygOffer("openrouter/gemini-y/openrouter", "google/gemini-y", 0.5),
+      ],
+      scores: [
+        headline("anthropic/fable", 60, 100),
+        // Dominated by Anthropic (pricier and lower scoring): not on the frontier.
+        headline("openai/gpt-x", 50, 100),
+        headline("google/gemini-y", 40, null),
+      ],
+    });
+    const svg = renderBubblePlotSvg(build(cat));
+    // Frontier bubbles carry shortened display labels directly on the chart.
+    expect(svg).toContain(">Claude Fable 5.2</text>");
+    expect(svg).toContain(">Gemini-Y</text>");
+    expect(svg).not.toContain(">GPT-X</text>");
+    expect(svg).not.toContain(">Anthropic: Claude Fable 5.2</text>");
+    // Full model identity stays in the per-bubble title.
+    expect(svg).toContain("<title>Anthropic: Claude Fable 5.2 — AA Intelligence Index 60.00");
+
+    const legendColors = (lab: string) => {
+      const match = svg.match(
+        new RegExp(`data-lab-legend="${lab}"><circle[^>]*fill="([^"]+)"[^>]*stroke="([^"]+)"`),
+      );
+      if (!match) throw new Error(`no lab legend swatch for ${lab}`);
+      return { fill: match[1] ?? "", stroke: match[2] ?? "" };
+    };
+    const bubbleTag = (id: string) => {
+      const match = svg.match(new RegExp(`data-model-id="${id}"[\\s\\S]{0,800}?<circle [^>]*/>`));
+      if (!match) throw new Error(`no bubble circle for ${id}`);
+      return match[0];
+    };
+    const attr = (tag: string, name: string) =>
+      tag.match(new RegExp(`${name}="([^"]+)"`))?.[1] ?? "";
+
+    expect(svg).toContain("Bubble colour = lab:");
+    expect(svg).toContain('data-lab-legend="Anthropic"');
+    expect(svg).toContain('data-lab-legend="Google"');
+    expect(svg).toContain('data-lab-legend="OpenAI"');
+    expect(svg).toContain('data-model-id="anthropic/fable" data-lab="Anthropic"');
+
+    const anthropicTag = bubbleTag("anthropic/fable");
+    const openaiTag = bubbleTag("openai/gpt-x");
+    expect(attr(anthropicTag, "fill")).toBe(legendColors("Anthropic").fill);
+    expect(attr(openaiTag, "fill")).toBe(legendColors("OpenAI").fill);
+    expect(attr(anthropicTag, "fill")).not.toBe(attr(openaiTag, "fill"));
+
+    // Unknown speed stays hollow (white fill + dashed stroke) and lab-coloured
+    // by its stroke, matching the lab legend swatch stroke.
+    const googleTag = bubbleTag("google/gemini-y");
+    expect(attr(googleTag, "fill")).toBe("#ffffff");
+    expect(googleTag).toContain('stroke-dasharray="4 3"');
+    expect(attr(googleTag, "stroke")).toBe(legendColors("Google").stroke);
+  });
+
+  test("renderer labels the Pareto frontier and derives labs even for hand-built data without builder flags", () => {
+    const mk = (
+      partial: Partial<BubblePoint> &
+        Pick<BubblePoint, "modelId" | "modelName" | "priceUsdPer1m" | "score">,
+    ): BubblePoint => ({
+      speed: 100,
+      radiusPx: 20,
+      fundingClass: "payg",
+      fundingSourceId: "openrouter",
+      offerId: "offer",
+      labeled: false,
+      scoreFetchedAt: null,
+      offerFetchedAt: null,
+      ...partial,
+    });
+    const data: BubblePlotData = {
+      points: [
+        mk({ modelId: "lab/alpha", modelName: "Lab: Alpha", priceUsdPer1m: 1, score: 10 }),
+        mk({ modelId: "lab/beta", modelName: "Lab: Beta", priceUsdPer1m: 2, score: 20 }),
+        // Dominated by Beta (pricier, lower scoring).
+        mk({ modelId: "lab/gamma", modelName: "Lab: Gamma", priceUsdPer1m: 3, score: 15 }),
+      ],
+      totalModels: 3,
+      unknownSpeedCount: 0,
+      omittedNoHeadlineScore: 0,
+      omittedNoFundableOffer: 0,
+      omittedFreeOnlyModels: 0,
+      omittedNoAvailablePrice: 0,
+      catalogGeneratedAt: FETCHED,
+      headlineScoreFetchedFrom: null,
+      headlineScoreFetchedTo: null,
+      selectedOfferFetchedFrom: null,
+      selectedOfferFetchedTo: null,
+    };
+    const svg = renderBubblePlotSvg(data);
+    expect(svg).toContain(">Alpha</text>");
+    expect(svg).toContain(">Beta</text>");
+    expect(svg).not.toContain(">Gamma</text>");
+    expect(svg).toContain('data-lab-legend="Lab"');
   });
 });
 
