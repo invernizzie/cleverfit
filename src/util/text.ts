@@ -37,6 +37,28 @@ export function normalizeScoreName(name: string): string {
   return normalizeName(name.replace(REASONING_QUALIFIERS, " "));
 }
 
+/**
+ * Short form of a raw reasoning-effort variant string: the first
+ * comma-separated segment, trimmed ("Max, Default Fallback" -> "Max",
+ * "Xhigh" -> "Xhigh"). Null/absent/blank variants have no short form.
+ */
+export function shortScoreVariant(variant: string | null | undefined): string | null {
+  if (!variant) return null;
+  const first = variant.split(",")[0]?.trim() ?? "";
+  return first.length > 0 ? first : null;
+}
+
+/** Model display name with the short variant form appended, e.g. "GPT-6.1 Terra (Max)". */
+export function withScoreVariant(name: string, variant: string | null | undefined): string {
+  const short = shortScoreVariant(variant);
+  return short ? `${name} (${short})` : name;
+}
+
+/** Composite identity key for one (model, reasoning variant) entry; a null variant is its own entry. */
+export function modelVariantKey(modelId: string, variant: string | null | undefined): string {
+  return `${modelId}\u0000${variant ?? ""}`;
+}
+
 export function stripOpenRouterVariant(id: string): string {
   return id.replace(/:(?:free|batch|tee|extended|thinking|online)$/i, "");
 }

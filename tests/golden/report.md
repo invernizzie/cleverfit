@@ -29,11 +29,11 @@ Generated 2026-01-02T00:00:00Z · cleverfit 0.1.0 · catalog schema 1 · profile
 
 ## Model landscape
 
-Overview only — the category tables below remain authoritative. Each bubble is one model, positioned by the effective blended price of its selected best paid fundable offer (x, log scale; free offerings are excluded) and headline AA Intelligence Index (y); bubble area encodes speed and bubble colour identifies the lab. Labelled bubbles — the Pareto frontier and category leads (each category's highest-ranked plotted model) — carry shortened display names coloured by lab; see the caption for the labelled total.
+Overview only — the category tables below remain authoritative. Each bubble is one model-variant, positioned by the effective blended price of its model's selected best paid fundable offer (x, log scale; free offerings are excluded) and headline AA Intelligence Index (y); bubble area encodes speed and bubble colour identifies the lab. Labelled bubbles — the Pareto frontier and category leads (each category's highest-ranked plotted model-variant point) — carry shortened display names (with the reasoning variant in parentheses) coloured by lab; see the caption for the labelled total.
 
-![Bubble plot of effective blended price in USD per 1M tokens (horizontal axis, log scale) versus headline AA Intelligence Index (vertical axis). Each bubble is one model coloured by lab; bubble area is proportional to speed in output tokens per second. 1 of 2 bubbles are labelled (Pareto frontier and category leads). 2 models plotted, 5 omitted.](bubble-plot.svg)
+![Bubble plot of effective blended price in USD per 1M tokens (horizontal axis, log scale) versus headline AA Intelligence Index (vertical axis). Each bubble is one model-variant coloured by lab; bubble area is proportional to speed in output tokens per second. 1 of 2 bubbles are labelled (Pareto frontier and category leads). 2 model-variant points plotted, 5 omitted.](bubble-plot.svg)
 
-Bubble plot: one bubble per model (2 plotted of 7 catalog models), positioned by the selected best paid fundable offer&#39;s effective blended price in USD per 1M tokens (x, log scale; tick labels are true prices) and headline AA Intelligence Index (y). Bubble area is proportional to speed in output tokens/s (legend references: 25, 100, and 400 tok/s); 0 plotted model(s) have unknown speed and are drawn as hollow dashed bubbles of a fixed size that is not to scale. Bubble colour identifies the lab (see legend); 1 bubble(s) are labelled in total by shortened display name: the 1 Pareto-frontier model(s) and category leads (each category&#39;s highest-ranked plotted model). Omitted: 3 with no headline AA Intelligence Index score; 1 with a headline score but no fundable offer; 1 with a headline score but only free fundable offers (free offerings are excluded from this plot); 0 with paid fundable offers but no available positive effective price. Data: catalog generated 2026-01-02T00:00:00Z; headline AA scores fetched 2026-01-02; selected offers fetched 2026-01-02. The text tables remain authoritative.
+Bubble plot: one bubble per model-variant (2 plotted of 7 model-variant points from 7 catalog models), positioned by the selected best paid fundable offer&#39;s effective blended price in USD per 1M tokens (x, log scale; tick labels are true prices; the best paid offer is shared by all variants of a model) and headline AA Intelligence Index (y). Bubble area is proportional to speed in output tokens/s (legend references: 25, 100, and 400 tok/s); 0 plotted model-variant point(s) have unknown speed and are drawn as hollow dashed bubbles of a fixed size that is not to scale. Bubble colour identifies the lab (see legend); 1 bubble(s) are labelled in total by shortened display name: the 1 Pareto-frontier model-variant point(s) and category leads (each category&#39;s highest-ranked plotted model-variant point). Omitted: 3 with no headline AA Intelligence Index score; 1 with a headline score but no fundable offer; 1 with a headline score but only free fundable offers (free offerings are excluded from this plot); 0 with paid fundable offers but no available positive effective price. Data: catalog generated 2026-01-02T00:00:00Z; headline AA scores fetched 2026-01-02; selected offers fetched 2026-01-02. The text tables remain authoritative.
 
 ## Free — Best no-cost option for low-stakes work
 
@@ -122,7 +122,7 @@ Near misses (one criterion short):
 
 ## Frontier and calibration
 
-| Frontier | Score | Speed | Scope | List blend | Effective blend | Basis | Offer | Variant | Funding | Fetched |
+| Frontier | Score | Speed | Scope | List blend | Effective blend | Basis | Offer | Offer variant | Funding | Fetched |
 |---|---:|---:|---|---:|---:|---|---|---|---|---|
 | Go Model<br><code>acme/go-model</code> | 45.00 | 80.0 | fundable | $0.0311 | $0.0031 | list | opencode-go/go-model/go | standard | go | 2026-01-02T00:00:00Z |
 
@@ -241,8 +241,8 @@ Pricing:
 
 Ranking:
 
-- Within a category, eligible candidates from every funding class are pooled and ranked together: funding order first (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category selection strategy, then model id and offer id. One ranked entry per model, using its representative offer by funding order and price.
-- Models failing exactly one criterion are listed as near misses (one criterion short), with the failing dimension; models already ranked are not repeated there.
+- Within a category, eligible candidates from every funding class are pooled and ranked together: funding order first (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category selection strategy, then model id, reasoning variant, and offer id. One ranked entry per (model, reasoning variant) at the shared offer price, using its representative offer by funding order and price; each reasoning variant is ranked as its own entry. Tie-breaks are deterministic.
+- Models failing exactly one criterion are listed as near misses (one criterion short), with the failing dimension; a (model, reasoning variant) entry already ranked is not repeated there.
 - The same snapshots and configuration produce the same recommendations and ordering; only timestamps and output paths change.
 
 Data:
@@ -250,7 +250,7 @@ Data:
 - Catalog generated 2026-01-02T00:00:00Z with schema version 1. Source dates are shown above; stale sources fall back to their last successful snapshot.
 - The Artificial Analysis free tier exposes the headline Intelligence Index and specialist indices where available. Its coding and agentic indices are null on the free tier; missing scores are recorded as unknown, never zero. The headline index is the default capability score.
 - Report generation is offline over stored catalog data and makes no network requests.
-- The model-landscape bubble plot (bubble-plot.svg) is generated offline from the same catalog: effective blended USD per 1M tokens for the selected best paid fundable offer (x, log scale; free offerings are excluded), headline AA Intelligence Index (y), speed (bubble area), and lab (bubble colour, per the legend). Models it cannot place — including models with only free fundable offers — are counted in its caption; hollow dashed bubbles have unknown speed and are not to scale. Labelled bubbles (by shortened display name, coloured by lab) are the Pareto frontier and category leads (each category's highest-ranked plotted model); the caption states how many bubbles are labelled in total.
+- The model-landscape bubble plot (bubble-plot.svg) is generated offline from the same catalog: effective blended USD per 1M tokens for the model's selected best paid fundable offer (shared across variants; x, log scale; free offerings are excluded), headline AA Intelligence Index (y), speed (bubble area), and lab (bubble colour, per the legend). Each bubble is one model-variant; points it cannot place — including model-variants with only free fundable offers — are counted in its caption; hollow dashed bubbles have unknown speed and are not to scale. Labelled bubbles (by shortened display name with the reasoning variant in parentheses, coloured by lab) are the Pareto frontier and category leads (each category's highest-ranked plotted model-variant point); the caption states how many bubbles are labelled in total.
 
 Privacy:
 

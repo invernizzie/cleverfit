@@ -20,7 +20,7 @@ import type {
   SourceStatus,
   WorkloadProfile,
 } from "../types";
-import { nowIso } from "../util/text";
+import { modelVariantKey, nowIso } from "../util/text";
 import { VERSION } from "../version";
 import { ConfigError, RuntimeError } from "./errors";
 
@@ -212,20 +212,27 @@ export async function generateReport(options: ReportOptions): Promise<ReportResu
   mkdirSync(reportDir, { recursive: true });
   const reportPath = resolve(reportDir, "report.md");
   const bubblePlotPath = resolve(reportDir, BUBBLE_PLOT_FILENAME);
-  const labeledModelIds = new Set<string>();
-  if (evaluation.frontier) labeledModelIds.add(evaluation.frontier.modelId);
+  // Labelling inputs are keyed by (model, reasoning variant) end-to-end:
+  // the frontier pick and each category's ranked entries name specific
+  // variant points, not whole models.
+  const labeledPointKeys = new Set<string>();
+  if (evaluation.frontier) {
+    labeledPointKeys.add(
+      modelVariantKey(evaluation.frontier.modelId, evaluation.frontier.scoreVariant),
+    );
+  }
   // Category picks fall back inside the builder to each category's
-  // highest-ranked plotted model, so a top pick the paid-only plot excludes
+  // highest-ranked plotted point, so a top pick the paid-only plot excludes
   // (e.g. free-only) does not silence the category's label.
-  const categoryRankedModelIds = evaluation.categories.map((category) =>
-    category.ranked.map((entry) => entry.modelId),
+  const categoryRankedPointKeys = evaluation.categories.map((category) =>
+    category.ranked.map((entry) => modelVariantKey(entry.modelId, entry.scoreVariant)),
   );
   const bubblePlot = buildBubblePlotData({
     config,
     catalog,
     profile,
-    labeledModelIds,
-    categoryRankedModelIds,
+    labeledPointKeys,
+    categoryRankedPointKeys,
   });
   const bubblePlotSvg = renderBubblePlotSvg(bubblePlot);
   const recommendationsPath = config.output.writeJson

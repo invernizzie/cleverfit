@@ -347,6 +347,8 @@ export interface EffectivePrice {
 
 export interface ScoreView {
   modelId: string;
+  /** Raw reasoning-effort variant of this view (e.g. "Max, Default Fallback"), or null when unspecified. */
+  variant: string | null;
   score: number | null;
   speed: number | null;
   scoreName: string;
@@ -368,7 +370,10 @@ export interface Frontier {
   effectiveBlended: number | null;
   offerId: string | null;
   fundingSourceId: string | null;
+  /** Offer variant of the price anchor (e.g. batch/free); not the reasoning variant. */
   variant: string | null;
+  /** Raw reasoning-effort (score) variant of the frontier entry, or null when unspecified. */
+  scoreVariant: string | null;
   fetchedAt: string | null;
   notes: string[];
 }
@@ -389,6 +394,8 @@ export interface CategoryEntry {
   rank: number;
   modelId: string;
   modelName: string;
+  /** Raw reasoning-effort (score) variant of this entry, or null when unspecified. */
+  scoreVariant: string | null;
   offerId: string;
   offerNativeId: string;
   provider: string;
@@ -411,6 +418,8 @@ export interface CategoryAlternative {
 export interface CategoryExclusion {
   modelId: string;
   modelName: string;
+  /** Raw reasoning-effort (score) variant of the excluded entry, or null when unspecified. */
+  scoreVariant: string | null;
   offerId: string;
   fundingClass: FundingType;
   reason: string;
@@ -419,6 +428,8 @@ export interface CategoryExclusion {
 export interface ClosestCandidate {
   modelId: string;
   modelName: string;
+  /** Raw reasoning-effort (score) variant of this candidate, or null when unspecified. */
+  scoreVariant: string | null;
   offerId: string;
   failingDimension: string;
   detail: string;
@@ -449,6 +460,8 @@ export interface CalibrationRow {
   placement: string;
   modelId: string | null;
   modelName: string | null;
+  /** Raw reasoning-effort (score) variant of the placed entry, or null when unspecified. */
+  scoreVariant: string | null;
   score: number | null;
   effectivePriceUsd: number | null;
 }
@@ -461,6 +474,8 @@ export interface CalibrationResult {
 export interface DiffEntry {
   modelId: string;
   modelName: string;
+  /** Raw reasoning-effort (score) variant of the entry, when known. */
+  scoreVariant?: string | null;
   from?: string | number | null;
   to?: string | number | null;
   detail: string;
@@ -498,6 +513,8 @@ export interface ReportDiff {
 export interface CoverageExclusion {
   modelId: string;
   modelName: string;
+  /** Raw reasoning-effort (score) variant of the excluded entry, or null when unspecified. */
+  scoreVariant: string | null;
   offerId: string;
   provider: string;
   fundingClass: FundingType | null;

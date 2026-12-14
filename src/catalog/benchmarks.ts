@@ -13,6 +13,8 @@ export interface BudgetBenchmarkInput {
   scoreName: string;
   dimension: string;
   provenance: "manual";
+  /** Raw reasoning-effort variant, when the benchmark row carries one. */
+  variant?: string | null;
 }
 
 export interface BenchmarkLoadResult {
@@ -79,6 +81,7 @@ export function loadBenchmarkFiles(
         scoreName: typeof record.score_name === "string" ? record.score_name : benchmark.scoreName,
         dimension: typeof record.dimension === "string" ? record.dimension : benchmark.dimension,
         provenance: "manual",
+        variant: typeof record.variant === "string" ? record.variant : null,
       });
     });
   }
@@ -99,5 +102,6 @@ export function benchmarkToCatalogScore(
     fetchedAt: input.fetchedAt ?? "",
     provenance: input.provenance,
     matchedBy: "benchmark-file",
+    variant: input.variant ?? null,
   };
 }

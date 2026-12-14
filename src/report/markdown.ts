@@ -10,7 +10,13 @@ import type {
   SourceStatus,
   WorkloadProfile,
 } from "../types";
-import { formatNumber, formatPercent, formatUsd, markdownInline } from "../util/text";
+import {
+  formatNumber,
+  formatPercent,
+  formatUsd,
+  markdownInline,
+  withScoreVariant,
+} from "../util/text";
 import {
   BUBBLE_PLOT_FILENAME,
   type BubblePlotData,
@@ -95,7 +101,7 @@ function bubblePlotSection(data: BubblePlotData): string[] {
   return [
     "## Model landscape",
     "",
-    "Overview only — the category tables below remain authoritative. Each bubble is one model, positioned by the effective blended price of its selected best paid fundable offer (x, log scale; free offerings are excluded) and headline AA Intelligence Index (y); bubble area encodes speed and bubble colour identifies the lab. Labelled bubbles — the Pareto frontier and category leads (each category's highest-ranked plotted model) — carry shortened display names coloured by lab; see the caption for the labelled total.",
+    "Overview only — the category tables below remain authoritative. Each bubble is one model-variant, positioned by the effective blended price of its model's selected best paid fundable offer (x, log scale; free offerings are excluded) and headline AA Intelligence Index (y); bubble area encodes speed and bubble colour identifies the lab. Labelled bubbles — the Pareto frontier and category leads (each category's highest-ranked plotted model-variant point) — carry shortened display names (with the reasoning variant in parentheses) coloured by lab; see the caption for the labelled total.",
     "",
     `![${bubblePlotAltText(data)}](${BUBBLE_PLOT_FILENAME})`,
     "",
@@ -105,7 +111,7 @@ function bubblePlotSection(data: BubblePlotData): string[] {
 }
 
 function entryRow(entry: CategoryEntry): string {
-  const model = `**${cell(entry.modelName)}**<br><code>${cell(entry.modelId)}</code>`;
+  const model = `**${cell(withScoreVariant(entry.modelName, entry.scoreVariant))}**<br><code>${cell(entry.modelId)}</code>`;
   const score = entry.score === null ? "—" : entry.score.toFixed(2);
   const speed = entry.speed === null ? "—" : entry.speed.toFixed(1);
   const allowance =
@@ -142,7 +148,7 @@ function categorySection(
       lines.push("|---|---|---|---:|---:|---:|");
       for (const candidate of category.closest) {
         lines.push(
-          `| ${cell(candidate.modelName)}<br><code>${cell(candidate.modelId)}</code> | ${cell(candidate.failingDimension)} | ${cell(candidate.detail)} | ${candidate.score === null ? "—" : candidate.score.toFixed(2)} | ${formatUsd(candidate.priceUsd)} | ${candidate.speed === null ? "—" : candidate.speed.toFixed(1)} |`,
+          `| ${cell(withScoreVariant(candidate.modelName, candidate.scoreVariant))}<br><code>${cell(candidate.modelId)}</code> | ${cell(candidate.failingDimension)} | ${cell(candidate.detail)} | ${candidate.score === null ? "—" : candidate.score.toFixed(2)} | ${formatUsd(candidate.priceUsd)} | ${candidate.speed === null ? "—" : candidate.speed.toFixed(1)} |`,
         );
       }
     }
@@ -159,7 +165,7 @@ function categorySection(
   const pick = category.ranked[0];
   if (pick) {
     lines.push(
-      `**Recommended pick:** ${markdownInline(pick.modelName)} — ${formatUsd(pick.price.effective.blended)}/1M effective blended.`,
+      `**Recommended pick:** ${markdownInline(withScoreVariant(pick.modelName, pick.scoreVariant))} — ${formatUsd(pick.price.effective.blended)}/1M effective blended.`,
     );
     lines.push("");
     lines.push("Evidence:");
@@ -171,7 +177,7 @@ function categorySection(
     for (const alternative of category.alternatives) {
       const entry = alternative.entry;
       lines.push(
-        `- **${entry.fundingClass}**: ${markdownInline(entry.modelName)} — score ${entry.score === null ? "unscored" : entry.score.toFixed(2)}, ${formatUsd(entry.price.effective.blended)}/1M effective blended${entry.allowanceConsumption === null ? "" : `, ${(entry.allowanceConsumption * 100).toFixed(1)}% exclusive-use allowance`}; failed ${markdownInline(alternative.failingDimension)}: ${markdownInline(alternative.detail)}.`,
+        `- **${entry.fundingClass}**: ${markdownInline(withScoreVariant(entry.modelName, entry.scoreVariant))} — score ${entry.score === null ? "unscored" : entry.score.toFixed(2)}, ${formatUsd(entry.price.effective.blended)}/1M effective blended${entry.allowanceConsumption === null ? "" : `, ${(entry.allowanceConsumption * 100).toFixed(1)}% exclusive-use allowance`}; failed ${markdownInline(alternative.failingDimension)}: ${markdownInline(alternative.detail)}.`,
       );
     }
     lines.push("");
@@ -217,11 +223,11 @@ function frontierSection(evaluation: CategoryEvaluation, config: CleverfitConfig
     }
   } else {
     lines.push(
-      "| Frontier | Score | Speed | Scope | List blend | Effective blend | Basis | Offer | Variant | Funding | Fetched |",
+      "| Frontier | Score | Speed | Scope | List blend | Effective blend | Basis | Offer | Offer variant | Funding | Fetched |",
     );
     lines.push("|---|---:|---:|---|---:|---:|---|---|---|---|---|");
     lines.push(
-      `| ${cell(frontier.modelName)}<br><code>${cell(frontier.modelId)}</code> | ${frontier.score.toFixed(2)} | ${frontier.speed === null ? "—" : frontier.speed.toFixed(1)} | ${frontier.scope} | ${formatUsd(frontier.listBlended)} | ${formatUsd(frontier.effectiveBlended)} | ${frontier.priceBasis} | ${cell(frontier.offerId ?? "—")} | ${cell(frontier.variant ?? "standard")} | ${cell(frontier.fundingSourceId ?? "—")} | ${cell(frontier.fetchedAt ?? "—")} |`,
+      `| ${cell(withScoreVariant(frontier.modelName, frontier.scoreVariant))}<br><code>${cell(frontier.modelId)}</code> | ${frontier.score.toFixed(2)} | ${frontier.speed === null ? "—" : frontier.speed.toFixed(1)} | ${frontier.scope} | ${formatUsd(frontier.listBlended)} | ${formatUsd(frontier.effectiveBlended)} | ${frontier.priceBasis} | ${cell(frontier.offerId ?? "—")} | ${cell(frontier.variant ?? "standard")} | ${cell(frontier.fundingSourceId ?? "—")} | ${cell(frontier.fetchedAt ?? "—")} |`,
     );
     lines.push("");
     for (const note of frontier.notes) lines.push(`- ${markdownInline(note)}`);
@@ -280,6 +286,7 @@ function diffSection(diff: ReportDiff): string[] {
     entries: Array<{
       modelId: string;
       modelName: string;
+      scoreVariant?: string | null;
       from?: string | number | null;
       to?: string | number | null;
       detail: string;
@@ -294,7 +301,7 @@ function diffSection(diff: ReportDiff): string[] {
     lines.push("|---|---|---|---|");
     for (const entry of entries) {
       lines.push(
-        `| ${cell(entry.modelName)}<br><code>${cell(entry.modelId)}</code> | ${cell(entry.from ?? "—")} | ${cell(entry.to ?? "—")} | ${cell(entry.detail)} |`,
+        `| ${cell(withScoreVariant(entry.modelName, entry.scoreVariant ?? null))}<br><code>${cell(entry.modelId)}</code> | ${cell(entry.from ?? "—")} | ${cell(entry.to ?? "—")} | ${cell(entry.detail)} |`,
       );
     }
     lines.push("");
@@ -512,10 +519,10 @@ function methodologySection(input: MarkdownInput): string[] {
   lines.push("Ranking:");
   lines.push("");
   lines.push(
-    "- Within a category, eligible candidates from every funding class are pooled and ranked together: funding order first (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category selection strategy, then model id and offer id. One ranked entry per model, using its representative offer by funding order and price.",
+    "- Within a category, eligible candidates from every funding class are pooled and ranked together: funding order first (free, then subscription, then pay-as-you-go as configured), then effective blended price, then the category selection strategy, then model id, reasoning variant, and offer id. One ranked entry per (model, reasoning variant) at the shared offer price, using its representative offer by funding order and price; each reasoning variant is ranked as its own entry. Tie-breaks are deterministic.",
   );
   lines.push(
-    "- Models failing exactly one criterion are listed as near misses (one criterion short), with the failing dimension; models already ranked are not repeated there.",
+    "- Models failing exactly one criterion are listed as near misses (one criterion short), with the failing dimension; a (model, reasoning variant) entry already ranked is not repeated there.",
   );
   lines.push(
     "- The same snapshots and configuration produce the same recommendations and ordering; only timestamps and output paths change.",
@@ -533,7 +540,7 @@ function methodologySection(input: MarkdownInput): string[] {
     "- Report generation is offline over stored catalog data and makes no network requests.",
   );
   lines.push(
-    "- The model-landscape bubble plot (bubble-plot.svg) is generated offline from the same catalog: effective blended USD per 1M tokens for the selected best paid fundable offer (x, log scale; free offerings are excluded), headline AA Intelligence Index (y), speed (bubble area), and lab (bubble colour, per the legend). Models it cannot place — including models with only free fundable offers — are counted in its caption; hollow dashed bubbles have unknown speed and are not to scale. Labelled bubbles (by shortened display name, coloured by lab) are the Pareto frontier and category leads (each category's highest-ranked plotted model); the caption states how many bubbles are labelled in total.",
+    "- The model-landscape bubble plot (bubble-plot.svg) is generated offline from the same catalog: effective blended USD per 1M tokens for the model's selected best paid fundable offer (shared across variants; x, log scale; free offerings are excluded), headline AA Intelligence Index (y), speed (bubble area), and lab (bubble colour, per the legend). Each bubble is one model-variant; points it cannot place — including model-variants with only free fundable offers — are counted in its caption; hollow dashed bubbles have unknown speed and are not to scale. Labelled bubbles (by shortened display name with the reasoning variant in parentheses, coloured by lab) are the Pareto frontier and category leads (each category's highest-ranked plotted model-variant point); the caption states how many bubbles are labelled in total.",
   );
   lines.push("");
   lines.push("Privacy:");
@@ -616,5 +623,5 @@ export function renderDiffMarkdown(diff: ReportDiff): string {
 }
 
 export function formatEntrySummary(entry: CategoryEntry): string {
-  return `${markdownInline(entry.modelName)} — score ${entry.score === null ? "unscored" : entry.score.toFixed(2)}, ${formatUsd(entry.price.effective.blended)}/1M, ${formatNumber(entry.speed, 1)} tokens/s, ${formatPercent(entry.allowanceConsumption)} allowance`;
+  return `${markdownInline(withScoreVariant(entry.modelName, entry.scoreVariant))} — score ${entry.score === null ? "unscored" : entry.score.toFixed(2)}, ${formatUsd(entry.price.effective.blended)}/1M, ${formatNumber(entry.speed, 1)} tokens/s, ${formatPercent(entry.allowanceConsumption)} allowance`;
 }

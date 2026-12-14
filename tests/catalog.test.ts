@@ -181,6 +181,105 @@ describe("catalog identity and funding", () => {
     expect(catalog.unmatchedBenchmarks.length).toBe(0);
   });
 
+  test("every reasoning variant row survives per model+dimension; manual precedence applies within one variant only", () => {
+    const config = testConfig();
+    const status = {
+      sourceId: "artificial-analysis",
+      status: "ok" as const,
+      lastSuccessAt: "2026-01-02T00:00:00Z",
+      lastAttemptAt: "2026-01-02T00:00:00Z",
+      snapshot: null,
+      contentHash: null,
+      error: null,
+    };
+    const headline = "artificial_analysis_intelligence_index";
+    const at = "2026-01-02T00:00:00Z";
+    const built = buildCatalog({
+      config,
+      sources: [
+        {
+          sourceId: "artificial-analysis",
+          sourceKind: "artificial-analysis",
+          status,
+          data: {
+            models: [
+              {
+                sourceNativeId: "fable",
+                canonicalId: "anthropic/claude-fable-5.2",
+                name: "Claude Fable 5.2",
+              },
+            ],
+            offers: [],
+            scores: [
+              {
+                sourceNativeModelId: "fable",
+                displayName: "Claude Fable 5.2 (Max, Default Fallback)",
+                slug: "fable-max",
+                scoreName: headline,
+                dimension: "headline",
+                score: 65,
+                speedTokensPerSecond: 108,
+                fetchedAt: at,
+                provenance: "api",
+                variant: "Max, Default Fallback",
+              },
+              {
+                sourceNativeModelId: "fable",
+                displayName: "Claude Fable 5.2 (Low)",
+                slug: "fable-low",
+                scoreName: headline,
+                dimension: "headline",
+                score: 40,
+                speedTokensPerSecond: 250,
+                fetchedAt: at,
+                provenance: "api",
+                variant: "Low",
+              },
+              {
+                sourceNativeModelId: "fable",
+                displayName: "Claude Fable 5.2",
+                slug: "fable",
+                scoreName: headline,
+                dimension: "headline",
+                score: 45,
+                speedTokensPerSecond: 90,
+                fetchedAt: at,
+                provenance: "api",
+                variant: null,
+              },
+              // Manual Low loses on score but wins within the Low variant by provenance.
+              {
+                sourceNativeModelId: "fable",
+                displayName: "Claude Fable 5.2 (Low)",
+                slug: "fable-low",
+                scoreName: headline,
+                dimension: "headline",
+                score: 35,
+                speedTokensPerSecond: 240,
+                fetchedAt: "2026-01-01T00:00:00Z",
+                provenance: "manual",
+                variant: "Low",
+              },
+            ],
+            warnings: [],
+          },
+        },
+      ],
+      generatedAt: at,
+    });
+    const rows = built.catalog.scores.filter((score) => score.scoreName === headline);
+    expect(rows.map((row) => row.variant)).toEqual([null, "Low", "Max, Default Fallback"]);
+    expect(rows.find((row) => row.variant === "Max, Default Fallback")?.score).toBe(65);
+    expect(rows.find((row) => row.variant === "Max, Default Fallback")?.speedTokensPerSecond).toBe(
+      108,
+    );
+    const low = rows.find((row) => row.variant === "Low");
+    expect(low?.score).toBe(35);
+    expect(low?.provenance).toBe("manual");
+    expect(rows.find((row) => row.variant === null)?.score).toBe(45);
+    expect(built.catalog.counts.scores).toBe(3);
+  });
+
   test("all offers reference one model and one funding source", async () => {
     const { catalog } = await buildFixtureCatalog();
     for (const offer of catalog.offers) {

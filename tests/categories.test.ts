@@ -46,7 +46,12 @@ function offer(id: string, modelId: string, overrides: Partial<CatalogOffer> = {
   };
 }
 
-function score(modelId: string, value: number, speed: number | null = 60): CatalogScore {
+function score(
+  modelId: string,
+  value: number,
+  speed: number | null = 60,
+  variant: string | null = null,
+): CatalogScore {
   return {
     modelId,
     source: "test",
@@ -56,6 +61,7 @@ function score(modelId: string, value: number, speed: number | null = 60): Catal
     speedTokensPerSecond: speed,
     fetchedAt: "2026-01-02T00:00:00Z",
     provenance: "api",
+    variant,
   };
 }
 
@@ -1118,5 +1124,221 @@ describe("unknown speed under a positive speed floor", () => {
     const unknown = category?.ranked.find((entry) => entry.modelId === "acme/unknown");
     expect(unknown?.speed).toBeNull();
     expect(unknown?.evidence.join("\n")).toContain("floor was not applied");
+  });
+});
+
+describe("reasoning variants as standalone entries", () => {
+  function variantConfig(overrides: (config: ReturnType<typeof testConfig>) => void = () => {}) {
+    return testConfig((value) => {
+      value.categories = [
+        {
+          id: "workhorse",
+          name: "Workhorse",
+          intendedUse: "test variants",
+          funding: ["payg"],
+          selection: "best_score",
+          maxResults: 10,
+          minScore: null,
+          minSpeed: 0,
+          minContext: null,
+          minRateLimitRpm: null,
+          features: [],
+          excludeTraining: false,
+          requireZdr: false,
+          deniedRegions: [],
+          scoreDelta: null,
+          scoreFraction: null,
+          costCeiling: null,
+        },
+      ];
+      value.calibration.examples = {};
+      overrides(value);
+    });
+  }
+
+  function terraCatalog(): Catalog {
+    return catalog(
+      [model("openai/gpt-6.1-terra", "GPT-6.1 Terra")],
+      [offer("openrouter/gpt-6.1-terra/openrouter", "openai/gpt-6.1-terra")],
+      [
+        score("openai/gpt-6.1-terra", 51, 67, "Max, Default Fallback"),
+        score("openai/gpt-6.1-terra", 45, 90, null),
+        score("openai/gpt-6.1-terra", 30, 150, "Low"),
+      ],
+    );
+  }
+
+  test("variants rank as separate entries sharing one offer price, each with its own score and speed", () => {
+    const config = variantConfig();
+    const result = evaluateCategories(config, terraCatalog(), profileFor(config));
+    const ranked = result.categories[0]?.ranked ?? [];
+    expect(ranked.map((entry) => entry.scoreVariant)).toEqual([
+      "Max, Default Fallback",
+      null,
+      "Low",
+    ]);
+    expect(ranked.map((entry) => entry.modelId)).toEqual([
+      "openai/gpt-6.1-terra",
+      "openai/gpt-6.1-terra",
+      "openai/gpt-6.1-terra",
+    ]);
+    expect(new Set(ranked.map((entry) => entry.offerId)).size).toBe(1);
+    expect(new Set(ranked.map((entry) => entry.price.effective.blended)).size).toBe(1);
+    expect(ranked.map((entry) => entry.score)).toEqual([51, 45, 30]);
+    expect(ranked.map((entry) => entry.speed)).toEqual([67, 90, 150]);
+    expect(ranked[0]?.evidence.join("\n")).toContain('reasoning variant "Max, Default Fallback"');
+  });
+
+  test("a null-variant model still produces exactly one unlabelled-suffix entry", () => {
+    const fixture = catalog(
+      [model("acme/solo", "Solo")],
+      [offer("openrouter/solo/openrouter", "acme/solo")],
+      [score("acme/solo", 42, 80)],
+    );
+    const config = variantConfig();
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    const ranked = result.categories[0]?.ranked ?? [];
+    expect(ranked).toHaveLength(1);
+    expect(ranked[0]?.scoreVariant).toBeNull();
+    expect(result.frontier?.scoreVariant).toBeNull();
+  });
+
+  test("score-view speed comes from the same variant's rows, never another variant's", () => {
+    const fixture = catalog(
+      [model("acme/two-speeds", "Two Speeds")],
+      [offer("openrouter/two-speeds/openrouter", "acme/two-speeds")],
+      [
+        score("acme/two-speeds", 60, null, "Max"),
+        {
+          ...score("acme/two-speeds", 58, 120, "Max"),
+          scoreName: "artificial_analysis_coding_index",
+          dimension: "coding",
+        },
+        score("acme/two-speeds", 40, 90, "Low"),
+      ],
+    );
+    const config = variantConfig();
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    const ranked = result.categories[0]?.ranked ?? [];
+    const max = ranked.find((entry) => entry.scoreVariant === "Max");
+    const low = ranked.find((entry) => entry.scoreVariant === "Low");
+    // Max headline has no speed: falls back to Max's own coding row (120),
+    // while Low keeps its own headline speed (90).
+    expect(max?.speed).toBe(120);
+    expect(low?.speed).toBe(90);
+  });
+
+  test("the frontier anchors on the highest-scoring variant entry and names it", () => {
+    const fixture = catalog(
+      [model("openai/gpt-6.1-terra", "GPT-6.1 Terra"), model("acme/other", "Other")],
+      [
+        offer("openrouter/gpt-6.1-terra/openrouter", "openai/gpt-6.1-terra"),
+        offer("openrouter/other/openrouter", "acme/other"),
+      ],
+      [
+        score("openai/gpt-6.1-terra", 51, 67, "Max, Default Fallback"),
+        score("openai/gpt-6.1-terra", 30, 150, "Low"),
+        score("acme/other", 50, 80),
+      ],
+    );
+    const config = variantConfig();
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    expect(result.frontier?.modelId).toBe("openai/gpt-6.1-terra");
+    expect(result.frontier?.score).toBe(51);
+    expect(result.frontier?.scoreVariant).toBe("Max, Default Fallback");
+    // The offer-variant field stays about the price anchor offer.
+    expect(result.frontier?.variant).toBeNull();
+    expect(result.frontier?.notes.join("\n")).toContain(
+      "Reasoning-effort variant: Max, Default Fallback",
+    );
+  });
+
+  test("closest candidates are per (model, variant)", () => {
+    const config = variantConfig((value) => {
+      value.categories[0]!.minScore = 40;
+    });
+    const result = evaluateCategories(config, terraCatalog(), profileFor(config));
+    const closest = result.categories[0]?.closest ?? [];
+    expect(closest.map((candidate) => candidate.scoreVariant)).toEqual(["Low"]);
+    expect(closest[0]?.modelId).toBe("openai/gpt-6.1-terra");
+  });
+
+  test("calibration by base model id flags its placed variant entry", () => {
+    const config = variantConfig((value) => {
+      value.calibration.examples = { workhorse: ["openai/gpt-6.1-terra"] };
+    });
+    const result = evaluateCategories(config, terraCatalog(), profileFor(config));
+    const row = result.calibration.rows.find((item) => item.example === "openai/gpt-6.1-terra");
+    expect(row?.placement).toContain("workhorse");
+    expect(row?.score).toBe(51);
+    expect(row?.scoreVariant).toBe("Max, Default Fallback");
+  });
+
+  test("a pinned frontier model anchors on its highest-scoring variant row", () => {
+    const config = variantConfig((value) => {
+      value.catalog.frontierModel = "openai/gpt-6.1-terra";
+    });
+    const result = evaluateCategories(config, terraCatalog(), profileFor(config));
+    expect(result.frontier?.modelId).toBe("openai/gpt-6.1-terra");
+    expect(result.frontier?.pinnedModelId).toBe("openai/gpt-6.1-terra");
+    expect(result.frontier?.score).toBe(51);
+    expect(result.frontier?.scoreVariant).toBe("Max, Default Fallback");
+    expect(result.frontier?.notes.join("\n")).toContain(
+      "Frontier benchmark pinned to openai/gpt-6.1-terra.",
+    );
+  });
+
+  test("pooled ranking keeps one representative entry per (model, variant) across funding classes", () => {
+    const freePrice = {
+      currency: "USD" as const,
+      unit: "per_1m_tokens" as const,
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+    };
+    const fixture = catalog(
+      [model("openai/gpt-6.1-terra", "GPT-6.1 Terra")],
+      [
+        offer("openrouter/gpt-6.1-terra/openrouter", "openai/gpt-6.1-terra"),
+        offer("opencode/gpt-6.1-terra/free", "openai/gpt-6.1-terra", {
+          fundingClass: "free",
+          fundingSourceId: "free",
+          provider: "opencode",
+          price: freePrice,
+        }),
+      ],
+      [score("openai/gpt-6.1-terra", 51, 67, "Max"), score("openai/gpt-6.1-terra", 30, 150, "Low")],
+    );
+    const config = variantConfig((value) => {
+      value.categories[0]!.funding = ["free", "payg"];
+    });
+    const result = evaluateCategories(config, fixture, profileFor(config));
+    const ranked = result.categories[0]?.ranked ?? [];
+    // Pooled representative per (model, variant): funding order picks the
+    // free offer for both variants; entries stay separate per variant.
+    expect(ranked.map((entry) => entry.scoreVariant)).toEqual(["Max", "Low"]);
+    expect(ranked.map((entry) => entry.fundingClass)).toEqual(["free", "free"]);
+    expect(new Set(ranked.map((entry) => entry.offerId)).size).toBe(1);
+    expect("selectedFundingClass" in (result.categories[0] ?? {})).toBe(false);
+  });
+
+  test("near-miss alternatives are per (model, variant)", () => {
+    const config = variantConfig((value) => {
+      value.categories[0]!.minScore = 40;
+    });
+    const result = evaluateCategories(config, terraCatalog(), profileFor(config));
+    const category = result.categories[0];
+    expect(category?.ranked.map((entry) => entry.scoreVariant)).toEqual([
+      "Max, Default Fallback",
+      null,
+    ]);
+    const low = category?.alternatives.find(
+      (alternative) => alternative.entry.scoreVariant === "Low",
+    );
+    expect(low?.entry.modelId).toBe("openai/gpt-6.1-terra");
+    expect(low?.entry.score).toBe(30);
+    expect(low?.failingDimension).toBe("score");
+    expect(low?.detail).toContain("below the category floor");
   });
 });
