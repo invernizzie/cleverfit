@@ -167,6 +167,225 @@ describe("CLI integration", () => {
     expect(payload.sources.find((source) => source.id === "manual")?.enabled).toBe(true);
   });
 
+  test("per-command help gives examples, output, and side effects", () => {
+    const dir = tempDir("cli-help-commands");
+    const topics: Array<{ args: string[]; mustContain: string[] }> = [
+      {
+        args: ["help", "init"],
+        mustContain: ["Examples:", "cleverfit init --force", "never writes secrets"],
+      },
+      {
+        args: ["help", "refresh"],
+        mustContain: ["Examples:", "cleverfit refresh --offline", "network", "quota"],
+      },
+      {
+        args: ["help", "report"],
+        mustContain: ["Examples:", "cleverfit report --json", "no network", "recommendations.json"],
+      },
+      {
+        args: ["help", "check"],
+        mustContain: ["Examples:", "cleverfit check --strict", "read-only"],
+      },
+      {
+        args: ["help", "sources", "list"],
+        mustContain: ["Examples:", "cleverfit sources list --json", "read-only"],
+      },
+      {
+        args: ["help", "sources", "test"],
+        mustContain: ["Examples:", "cleverfit sources test", "network", "quota"],
+      },
+      {
+        args: ["help", "usage", "import"],
+        mustContain: ["Examples:", "cleverfit usage import --opencode", "read-only"],
+      },
+    ];
+    for (const { args, mustContain } of topics) {
+      const result = runCli(args, { HOME: dir });
+      expect(result.exitCode).toBe(0);
+      for (const expected of mustContain) {
+        expect(result.stdout).toContain(expected);
+      }
+    }
+    const listHelp = runCli(["sources", "list", "--help"], { HOME: dir });
+    const testHelp = runCli(["sources", "test", "--help"], { HOME: dir });
+    expect(listHelp.exitCode).toBe(0);
+    expect(testHelp.exitCode).toBe(0);
+    expect(listHelp.stdout).not.toBe(testHelp.stdout);
+    expect(listHelp.stdout).toContain("cleverfit sources list");
+    expect(testHelp.stdout).toContain("cleverfit sources test");
+  });
+
+  test("help for an unknown topic exits 2 with a suggestion, in text and JSON", () => {
+    const dir = tempDir("cli-help-unknown");
+    const typo = runCli(["help", "refrsh"], { HOME: dir });
+    expect(typo.exitCode).toBe(2);
+    expect(typo.stderr).toContain("refresh");
+    const bogus = runCli(["help", "bogus", "--json"], { HOME: dir });
+    expect(bogus.exitCode).toBe(2);
+    const payload = JSON.parse(bogus.stdout) as {
+      ok: boolean;
+      error: { code: string; message: string; hint?: string };
+    };
+    expect(payload.ok).toBe(false);
+    expect(payload.error.code).toBe("usage_error");
+    expect(payload.error.message).toContain("bogus");
+  });
+
+  test("unknown command and flag errors suggest the intended spelling", () => {
+    const dir = tempDir("cli-typos");
+    const command = runCli(["chek", "--json"], { HOME: dir });
+    expect(command.exitCode).toBe(2);
+    const commandPayload = JSON.parse(command.stdout) as {
+      ok: boolean;
+      error: { code: string; hint?: string };
+    };
+    expect(commandPayload.ok).toBe(false);
+    expect(commandPayload.error.hint ?? "").toContain("check");
+    expect(commandPayload.error.hint ?? "").toContain("refresh");
+    const flag = runCli(["refresh", "--offlin", "--offline", "--json"], { HOME: dir });
+    expect(flag.exitCode).toBe(2);
+    const flagPayload = JSON.parse(flag.stdout) as {
+      ok: boolean;
+      error: { hint?: string };
+    };
+    expect(flagPayload.error.hint ?? "").toContain("--offline");
+  });
+
+  test("--json is honored even when flag parsing itself fails", () => {
+    const dir = tempDir("cli-json-parse-errors");
+    for (const args of [
+      ["--bogus", "--json"],
+      ["--json", "--bogus"],
+      ["--config", "--json"],
+      ["--config=", "--json"],
+    ]) {
+      const result = runCli(args, { HOME: dir });
+      expect(result.exitCode).toBe(2);
+      const payload = JSON.parse(result.stdout) as { ok: boolean };
+      expect(payload.ok).toBe(false);
+    }
+    const missing = runCli(["--config"], { HOME: dir });
+    expect(missing.stderr).toContain("--config <path>");
+    const booleanValue = runCli(["--json=false", "check"], { HOME: dir });
+    expect(booleanValue.exitCode).toBe(2);
+    expect(booleanValue.stdout).toContain('"ok": false');
+  });
+
+  test("version and help honor --json with a structured envelope", () => {
+    const dir = tempDir("cli-json-meta");
+    const version = runCli(["--version", "--json"], { HOME: dir });
+    expect(version.exitCode).toBe(0);
+    const versionPayload = JSON.parse(version.stdout) as { ok: boolean; version: string };
+    expect(versionPayload.ok).toBe(true);
+    expect(versionPayload.version).toMatch(/^\d+\.\d+\.\d+$/);
+    const help = runCli(["--help", "--json"], { HOME: dir });
+    expect(help.exitCode).toBe(0);
+    const helpPayload = JSON.parse(help.stdout) as {
+      ok: boolean;
+      command: string | null;
+      help: string;
+      commands: Array<{ name: string }>;
+    };
+    expect(helpPayload.ok).toBe(true);
+    expect(helpPayload.help).toContain("Usage:");
+    expect(helpPayload.commands.map((entry) => entry.name)).toContain("refresh");
+    const refreshHelp = runCli(["refresh", "--help", "--json"], { HOME: dir });
+    expect(refreshHelp.exitCode).toBe(0);
+    const refreshPayload = JSON.parse(refreshHelp.stdout) as {
+      ok: boolean;
+      command: string;
+      help: string;
+    };
+    expect(refreshPayload.command).toBe("refresh");
+    expect(refreshPayload.help).toContain("Examples:");
+    const noCommand = runCli(["--json"], { HOME: dir });
+    expect(noCommand.exitCode).toBe(2);
+    expect(JSON.parse(noCommand.stdout).ok).toBe(false);
+  });
+
+  test("flags that belong to another command are rejected instead of ignored", () => {
+    const dir = tempDir("cli-flag-scope");
+    const check = runCli(["check", "--offline", "--json"], { HOME: dir });
+    expect(check.exitCode).toBe(2);
+    const checkPayload = JSON.parse(check.stdout) as { error: { hint?: string } };
+    expect(checkPayload.error.hint ?? "").toContain("refresh");
+    const refresh = runCli(["refresh", "--strict", "--offline", "--json"], { HOME: dir });
+    expect(refresh.exitCode).toBe(2);
+    const refreshPayload = JSON.parse(refresh.stdout) as { error: { hint?: string } };
+    expect(refreshPayload.error.hint ?? "").toContain("check");
+    const report = runCli(["report", "--source", "modelsdev", "--json"], { HOME: dir });
+    expect(report.exitCode).toBe(2);
+  });
+
+  test("unexpected arguments and missing subcommands name the usage", () => {
+    const dir = tempDir("cli-usage-errors");
+    const extra = runCli(["check", "extra", "--json"], { HOME: dir });
+    expect(extra.exitCode).toBe(2);
+    const extraPayload = JSON.parse(extra.stdout) as { error: { hint?: string } };
+    expect(extraPayload.error.hint ?? "").toContain("cleverfit check");
+    const sources = runCli(["sources", "--json"], { HOME: dir });
+    expect(sources.exitCode).toBe(2);
+    const sourcesPayload = JSON.parse(sources.stdout) as { error: { hint?: string } };
+    expect(sourcesPayload.error.hint ?? "").toContain("list");
+    expect(sourcesPayload.error.hint ?? "").toContain("test");
+    const usage = runCli(["usage", "--json"], { HOME: dir });
+    expect(usage.exitCode).toBe(2);
+    const usagePayload = JSON.parse(usage.stdout) as { error: { hint?: string } };
+    expect(usagePayload.error.hint ?? "").toContain("usage import");
+  });
+
+  test("unknown source errors list the configured source ids", () => {
+    const { env, config, dataDir } = environment();
+    const refresh = runCli(
+      [
+        "refresh",
+        "--offline",
+        "--source",
+        "nope",
+        "--config",
+        config,
+        "--data-dir",
+        dataDir,
+        "--json",
+      ],
+      env,
+    );
+    expect(refresh.exitCode).toBe(2);
+    const refreshPayload = JSON.parse(refresh.stdout) as {
+      error: { message: string; hint?: string };
+    };
+    expect(`${refreshPayload.error.message} ${refreshPayload.error.hint ?? ""}`).toContain(
+      "modelsdev",
+    );
+    const test = runCli(["sources", "test", "nope", "--config", config, "--json"], env);
+    expect(test.exitCode).toBe(2);
+    const testPayload = JSON.parse(test.stdout) as { error: { message: string; hint?: string } };
+    expect(`${testPayload.error.message} ${testPayload.error.hint ?? ""}`).toContain("modelsdev");
+  });
+
+  test("help paths never load config, spend quota, or create state", () => {
+    const dir = tempDir("cli-help-isolated");
+    const env = {
+      HOME: dir,
+      XDG_CONFIG_HOME: resolve(dir, ".config"),
+      XDG_DATA_HOME: resolve(dir, ".local", "share"),
+    };
+    const missingConfig = resolve(dir, "does-not-exist.yaml");
+    for (const args of [
+      ["--help"],
+      ["refresh", "--help", "--config", missingConfig],
+      ["sources", "test", "--help", "--config", missingConfig],
+      ["help", "report", "--config", missingConfig],
+      ["--version", "--config", missingConfig],
+    ]) {
+      const result = runCli(args, env);
+      expect(result.exitCode).toBe(0);
+    }
+    expect(existsSync(missingConfig)).toBe(false);
+    expect(existsSync(resolve(dir, ".local"))).toBe(false);
+    expect(existsSync(resolve(dir, ".config"))).toBe(false);
+  });
+
   test("help and version are available without configuration", () => {
     const dir = tempDir("cli-help");
     const help = runCli(["--help"], { HOME: dir });

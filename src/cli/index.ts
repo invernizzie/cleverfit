@@ -18,7 +18,7 @@ import { importOpenCodeUsage } from "../usage/opencode";
 import { sleep as defaultSleep, terminalSafe } from "../util/text";
 import { VERSION } from "../version";
 import { type CliArgs, parseArgs } from "./args";
-import { helpFor } from "./help";
+import { COMMANDS, GLOBAL_HELP, helpFor, suggestClosest, usageFor } from "./help";
 
 function jsonPrint(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
@@ -30,9 +30,82 @@ function loggerFor(args: CliArgs, loaded?: LoadedConfig): Logger {
   return new Logger({ level, secrets });
 }
 
+const COMMAND_NAMES = COMMANDS.map((entry) => entry.name);
+
+const SUBCOMMANDS: Record<string, string[]> = {
+  usage: ["import"],
+  sources: ["list", "test"],
+};
+
+/** Flags accepted by every command, including help/version pseudo-commands. */
+const GLOBAL_FLAGS = new Set([
+  "--config",
+  "--data-dir",
+  "--json",
+  "--verbose",
+  "--quiet",
+  "--version",
+  "--help",
+]);
+
+/** Command-specific flags, keyed by top-level command. */
+const COMMAND_FLAGS: Record<string, string[]> = {
+  init: ["--force"],
+  refresh: ["--offline", "--source"],
+  report: ["--profile", "--output", "--no-diff"],
+  check: ["--strict"],
+  usage: ["--opencode", "--db", "--profile"],
+  sources: [],
+  help: [],
+};
+
+function flagOwners(flag: string): string[] {
+  return Object.entries(COMMAND_FLAGS)
+    .filter(([, flags]) => flags.includes(flag))
+    .map(([command]) => command)
+    .filter((command) => command !== "help");
+}
+
+function subcommandHint(command: string, subcommand: string | null): string {
+  const subs = SUBCOMMANDS[command] ?? [];
+  const suggestion = subcommand ? suggestClosest(subcommand, subs) : null;
+  const lead = suggestion ? `Did you mean "${suggestion}"? ` : "";
+  return `${lead}Valid subcommands for "${command}": ${subs.join(", ")}. Run \`cleverfit help ${command}\` for examples.`;
+}
+
+/**
+ * Reject flags that belong to a different command instead of silently
+ * ignoring them. Global flags are accepted everywhere.
+ */
+function validateFlagScope(args: CliArgs): void {
+  const command = args.command;
+  const own = command ? (COMMAND_FLAGS[command] ?? []) : [];
+  for (const flag of args.flagsUsed) {
+    if (GLOBAL_FLAGS.has(flag) || own.includes(flag)) continue;
+    const invocation = command ?? "<command>";
+    const owners = flagOwners(flag);
+    const usage = usageFor(command, args.subcommand);
+    const ownerHint =
+      owners.length > 0
+        ? `Flag ${flag} belongs to ${owners.map((owner) => `\`cleverfit ${owner}\``).join(" / ")}. `
+        : "";
+    throw new UsageError(
+      `Flag ${flag} is not valid for "${invocation}".`,
+      undefined,
+      `${ownerHint}Usage: ${usage}. Run \`cleverfit help ${invocation}\` for this command's flags.`,
+    );
+  }
+}
+
 function requireNoExtra(args: CliArgs, allowed: number): void {
   if (args.positionals.length > allowed) {
-    throw new UsageError(`Unexpected argument "${args.positionals[allowed]}".`);
+    const usage = usageFor(args.command, args.subcommand);
+    const helpTopic = args.command ? `cleverfit help ${args.command}` : "cleverfit --help";
+    throw new UsageError(
+      `Unexpected argument "${args.positionals[allowed]}".`,
+      undefined,
+      `Usage: ${usage}. Run \`${helpTopic}\` for examples.`,
+    );
   }
 }
 
@@ -47,6 +120,8 @@ async function runInit(args: CliArgs): Promise<number> {
   if (existed && !args.force) {
     throw new ConfigError(
       `Configuration already exists at ${configFile}; use --force to overwrite it.`,
+      undefined,
+      "Re-run with --force to overwrite it, or edit the existing file directly. Run `cleverfit help init` for examples.",
     );
   }
   mkdirSync(resolve(configFile, ".."), { recursive: true });
@@ -194,11 +269,21 @@ async function runCheck(args: CliArgs, loaded: LoadedConfig): Promise<number> {
 
 async function runUsage(args: CliArgs, loaded: LoadedConfig): Promise<number> {
   if (args.subcommand !== "import") {
-    throw new UsageError("Usage: cleverfit usage import --opencode [--db <path>] [--profile <id>]");
+    throw new UsageError(
+      args.subcommand === null
+        ? `Missing subcommand for "usage".`
+        : `Unknown subcommand "${args.subcommand}" for "usage".`,
+      undefined,
+      `${subcommandHint("usage", args.subcommand)} Usage: ${usageFor("usage", "import")}.`,
+    );
   }
   requireNoExtra(args, 2);
   if (!args.opencode) {
-    throw new UsageError("usage import requires --opencode");
+    throw new UsageError(
+      "usage import requires --opencode.",
+      undefined,
+      `Usage: ${usageFor("usage", "import")}. Example: cleverfit usage import --opencode --json.`,
+    );
   }
   const profileId = args.profile ?? "local-usage";
   const dbPath =
@@ -269,8 +354,13 @@ async function runSources(args: CliArgs, loaded: LoadedConfig): Promise<number> 
       ? loaded.config.sources.filter((source) => source.id === requestedId)
       : loaded.config.sources.filter((source) => source.enabled);
     if (candidates.length === 0) {
+      const configured = loaded.config.sources.map((source) => source.id);
       throw new UsageError(
-        requestedId ? `Unknown source "${requestedId}"` : "No enabled sources to test",
+        requestedId ? `Unknown source "${requestedId}".` : "No enabled sources to test.",
+        undefined,
+        requestedId
+          ? `Configured sources: ${configured.join(", ") || "none"}. Run \`cleverfit sources list --json\` to see status, or omit the id to test all enabled sources.`
+          : `Configured sources: ${configured.join(", ") || "none"}. Enable a source in the config file (see \`cleverfit sources list --json\`), then retry.`,
       );
     }
     const results: Array<Record<string, unknown>> = [];
@@ -340,25 +430,122 @@ async function runSources(args: CliArgs, loaded: LoadedConfig): Promise<number> 
     }
     return failed ? 1 : 0;
   }
-  throw new UsageError("Usage: cleverfit sources list | cleverfit sources test [<id>]");
+  throw new UsageError(
+    args.subcommand === null
+      ? `Missing subcommand for "sources".`
+      : `Unknown subcommand "${args.subcommand}" for "sources".`,
+    undefined,
+    `${subcommandHint("sources", args.subcommand)} Usage: ${usageFor("sources")}.`,
+  );
+}
+
+function unknownHelpTopic(topic: string): UsageError {
+  const suggestion = suggestClosest(topic, COMMAND_NAMES);
+  return new UsageError(
+    `Unknown help topic "${topic}".`,
+    undefined,
+    `${suggestion ? `Did you mean "${suggestion}"? ` : ""}Valid commands: ${COMMAND_NAMES.join(", ")}. Run \`cleverfit --help\`.`,
+  );
+}
+
+function unknownSubHelpTopic(command: string, subcommand: string): UsageError {
+  const subs = SUBCOMMANDS[command] ?? [];
+  return new UsageError(
+    `Unknown help topic "${command} ${subcommand}".`,
+    undefined,
+    subs.length > 0
+      ? subcommandHint(command, subcommand)
+      : `"${command}" has no subcommands. Usage: ${usageFor(command)}.`,
+  );
+}
+
+/** Resolve which help text a help/version-style invocation asked for. Help
+ * paths are resolved before any config load, fetch, or write. */
+function resolveHelpTopic(args: CliArgs): { command: string | null; subcommand: string | null } {
+  if (args.command === "help") {
+    const topic = args.positionals[1] ?? null;
+    const sub = args.positionals[2] ?? null;
+    if (topic === null) return { command: null, subcommand: null };
+    if (!COMMAND_NAMES.includes(topic)) throw unknownHelpTopic(topic);
+    if (sub !== null && !(SUBCOMMANDS[topic] ?? []).includes(sub)) {
+      throw unknownSubHelpTopic(topic, sub);
+    }
+    if (args.positionals.length > 3) {
+      throw new UsageError(
+        `Unexpected argument "${args.positionals[3]}".`,
+        undefined,
+        `Usage: ${usageFor(topic, sub)}.`,
+      );
+    }
+    return { command: topic, subcommand: sub };
+  }
+  const topic = args.command;
+  if (topic === null) return { command: null, subcommand: null };
+  if (!COMMAND_NAMES.includes(topic)) throw unknownHelpTopic(topic);
+  const subs = SUBCOMMANDS[topic] ?? [];
+  if (subs.length > 0) {
+    const sub = args.subcommand;
+    if (sub !== null && !subs.includes(sub)) throw unknownSubHelpTopic(topic, sub);
+    return { command: topic, subcommand: sub };
+  }
+  if (args.subcommand !== null && topic !== "help") {
+    throw unknownSubHelpTopic(topic, args.subcommand);
+  }
+  return { command: topic, subcommand: null };
+}
+
+function printHelp(args: CliArgs, command: string | null, subcommand: string | null): number {
+  const text = helpFor(command, subcommand);
+  if (args.json) {
+    jsonPrint({
+      ok: true,
+      command,
+      ...(subcommand ? { subcommand } : {}),
+      help: text,
+      ...(command === null ? { commands: COMMANDS } : {}),
+    });
+  } else {
+    process.stdout.write(`${text}\n`);
+  }
+  return 0;
 }
 
 async function dispatch(args: CliArgs): Promise<number> {
   if (args.version) {
-    process.stdout.write(`${VERSION}\n`);
+    if (args.json) {
+      jsonPrint({ ok: true, version: VERSION });
+    } else {
+      process.stdout.write(`${VERSION}\n`);
+    }
     return 0;
   }
   if (args.help || args.command === "help" || args.command === null) {
-    const helpCommand = args.command === "help" ? (args.positionals[1] ?? null) : args.command;
-    process.stdout.write(`${helpFor(helpCommand)}\n`);
-    return args.command === null && !args.help ? 2 : 0;
+    if (args.command === null && !args.help) {
+      if (args.json) {
+        throw new UsageError(
+          "No command given.",
+          undefined,
+          `Valid commands: ${COMMAND_NAMES.join(", ")}. Run \`cleverfit --help\` for examples.`,
+        );
+      }
+      process.stdout.write(`${GLOBAL_HELP}\n`);
+      return 2;
+    }
+    const topic = resolveHelpTopic(args);
+    return printHelp(args, topic.command, topic.subcommand);
   }
+  if (!COMMAND_NAMES.includes(args.command)) {
+    const suggestion = args.command ? suggestClosest(args.command, COMMAND_NAMES) : null;
+    throw new UsageError(
+      `Unknown command "${args.command}".`,
+      undefined,
+      `${suggestion ? `Did you mean "${suggestion}"? ` : ""}Valid commands: ${COMMAND_NAMES.join(", ")}. Run \`cleverfit --help\` for examples.`,
+    );
+  }
+  validateFlagScope(args);
   if (args.command === "init") {
     requireNoExtra(args, 1);
     return runInit(args);
-  }
-  if (!["refresh", "report", "check", "usage", "sources"].includes(args.command)) {
-    throw new UsageError(`Unknown command "${args.command}". Run \`cleverfit --help\`.`);
   }
   const envConfigPath = process.env.CLEVERFIT_CONFIG?.trim() ? process.env.CLEVERFIT_CONFIG : null;
   const explicitConfigPath = args.configPath ?? envConfigPath;
@@ -390,17 +577,29 @@ async function main(): Promise<number> {
     process.exit(130);
   });
   let args: CliArgs | null = null;
+  // --json may be present even when flag parsing itself fails (args stays
+  // null then), so scan the raw argv. Stop at `--`: after it, tokens are
+  // positionals, not flags.
+  let argvWantsJson = false;
+  for (const token of process.argv.slice(2)) {
+    if (token === "--") break;
+    if (token === "--json" || token.startsWith("--json=")) argvWantsJson = true;
+  }
   try {
     args = parseArgs(process.argv.slice(2));
     return await dispatch(args);
   } catch (error) {
     const exitCode = error instanceof CleverfitError ? error.exitCode : 1;
     const code = error instanceof CleverfitError ? error.code : "internal_error";
+    const hint = error instanceof CleverfitError ? error.hint : undefined;
     const message = redact(errorMessage(error), secretValues(process.env));
-    if (args?.json) {
-      jsonPrint({ ok: false, error: { code, message } });
+    if (args?.json ?? argvWantsJson) {
+      jsonPrint({ ok: false, error: { code, message, ...(hint ? { hint } : {}) } });
     } else {
       process.stderr.write(`cleverfit: ${terminalSafe(message)}\n`);
+      if (hint) {
+        process.stderr.write(`Hint: ${terminalSafe(hint)}\n`);
+      }
       if (args?.verbose && error instanceof Error && error.stack) {
         process.stderr.write(`${error.stack}\n`);
       }

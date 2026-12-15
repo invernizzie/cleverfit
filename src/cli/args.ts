@@ -1,4 +1,5 @@
 import { UsageError } from "../core/errors";
+import { suggestClosest } from "./help";
 
 export interface CliArgs {
   command: string | null;
@@ -20,7 +21,35 @@ export interface CliArgs {
   quiet: boolean;
   help: boolean;
   version: boolean;
+  /** Canonical flag names actually present, in order (e.g. "--offline"). */
+  flagsUsed: string[];
 }
+
+/** Metavars for flags that take a value, used in requires-a-value errors. */
+const VALUE_METAVARS: Record<string, string> = {
+  "--config": "<path>",
+  "--data-dir": "<path>",
+  "--profile": "<id>",
+  "--output": "<dir>",
+  "--source": "<id>",
+  "--db": "<path>",
+};
+
+const BOOLEAN_FLAGS = [
+  "--help",
+  "-h",
+  "--version",
+  "--json",
+  "--offline",
+  "--strict",
+  "--no-diff",
+  "--force",
+  "--opencode",
+  "--verbose",
+  "--quiet",
+];
+
+const ALL_FLAGS = [...BOOLEAN_FLAGS, ...Object.keys(VALUE_METAVARS)];
 
 function emptyArgs(): CliArgs {
   return {
@@ -43,6 +72,7 @@ function emptyArgs(): CliArgs {
     quiet: false,
     help: false,
     version: false,
+    flagsUsed: [],
   };
 }
 
@@ -69,44 +99,84 @@ export function parseArgs(argv: string[]): CliArgs {
     const flag = equals >= 0 ? token.slice(0, equals) : token;
     const inlineValue = equals >= 0 ? token.slice(equals + 1) : null;
     const valueFor = (name: string): string => {
-      if (inlineValue !== null) return inlineValue;
+      const metavar = VALUE_METAVARS[name] ?? "<value>";
+      const missing = () =>
+        new UsageError(
+          `Flag ${name} requires a value.`,
+          undefined,
+          `Pass a value, for example: ${name} ${metavar}. Run \`cleverfit --help\` for all flags.`,
+        );
+      if (inlineValue !== null) {
+        if (inlineValue.trim() === "") throw missing();
+        return inlineValue;
+      }
       const next = argv[index + 1];
       if (next === undefined || next.startsWith("--")) {
-        throw new UsageError(`Flag ${name} requires a value`);
+        throw missing();
       }
       index += 1;
       return next;
     };
+    const noValue = (name: string): void => {
+      if (inlineValue !== null) {
+        throw new UsageError(
+          `Flag ${name} does not take a value.`,
+          undefined,
+          `Run \`${name}\` on its own, or run \`cleverfit --help\` for all flags.`,
+        );
+      }
+    };
+    if (!ALL_FLAGS.includes(flag)) {
+      const suggestion = suggestClosest(flag, ALL_FLAGS);
+      throw new UsageError(
+        `Unknown flag "${flag}".`,
+        undefined,
+        suggestion
+          ? `Did you mean "${suggestion}"? Valid flags: ${ALL_FLAGS.join(", ")}. Run \`cleverfit --help\` for details.`
+          : `Valid flags: ${ALL_FLAGS.join(", ")}. Run \`cleverfit --help\` for details.`,
+      );
+    }
+    args.flagsUsed.push(flag === "-h" ? "--help" : flag);
     switch (flag) {
       case "--help":
       case "-h":
+        noValue(flag);
         args.help = true;
         break;
       case "--version":
+        noValue(flag);
         args.version = true;
         break;
       case "--json":
+        noValue(flag);
         args.json = true;
         break;
       case "--offline":
+        noValue(flag);
         args.offline = true;
         break;
       case "--strict":
+        noValue(flag);
         args.strict = true;
         break;
       case "--no-diff":
+        noValue(flag);
         args.noDiff = true;
         break;
       case "--force":
+        noValue(flag);
         args.force = true;
         break;
       case "--opencode":
+        noValue(flag);
         args.opencode = true;
         break;
       case "--verbose":
+        noValue(flag);
         args.verbose = true;
         break;
       case "--quiet":
+        noValue(flag);
         args.quiet = true;
         break;
       case "--config":

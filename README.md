@@ -54,6 +54,8 @@ import { loadConfig, refreshSources, generateReport } from "cleverfit";
 
 Global flags: `--config <path>`, `--data-dir <path>`, `--json`, `--verbose`, `--quiet`, `--version`, `--help`.
 
+`cleverfit help <command>` (or `<command> --help`, including subcommands such as `sources test` and `usage import`) documents each command's options, concrete examples, output, and network/quota/write side effects. Every command accepts `--json`; with `--json`, stdout is a single JSON object (logs and warnings stay on stderr) and failures use `{"ok": false, "error": {"code", "message", "hint"?}}`, where `hint` names the fix. `--help` and `--version` honor `--json` too. Flags that belong to another command are usage errors rather than silently ignored. Help and `--version` load no configuration, make no network requests, and write nothing, so they never spend Artificial Analysis quota.
+
 Exit codes:
 
 | Code | Meaning |

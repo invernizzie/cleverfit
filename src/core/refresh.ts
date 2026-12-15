@@ -80,7 +80,11 @@ export async function refreshSources(options: RefreshOptions): Promise<RefreshRe
   if (requested) {
     for (const id of requested) {
       if (!enabled.some((source) => source.id === id)) {
-        throw new ConfigError(`Unknown or disabled source "${id}"`);
+        throw new ConfigError(
+          `Unknown or disabled source "${id}".`,
+          undefined,
+          `Enabled sources: ${enabled.map((source) => source.id).join(", ") || "none"}. Run \`cleverfit sources list --json\` to see configured sources and their status.`,
+        );
       }
     }
   }

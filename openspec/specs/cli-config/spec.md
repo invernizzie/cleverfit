@@ -14,6 +14,17 @@ The CLI SHALL provide `init`, `refresh`, `report`, `check`, `usage import`, and 
 - **WHEN** the user runs `cleverfit --help`
 - **THEN** the command lists every command and a one-line purpose for each
 
+#### Scenario: Per-command help
+
+- **WHEN** the user runs `cleverfit help <command>`, `cleverfit <command> --help`, or the same for a subcommand (`sources list`, `sources test`, `usage import`)
+- **THEN** the help shows the usage line, options, concrete examples, output shape, exit behavior, and network/quota/write side effects for that command alone
+- **AND** no configuration file is loaded, no network request is made, and nothing is written, even when `--config` names a missing file
+
+#### Scenario: Actionable usage errors
+
+- **WHEN** the user mistypes a command, subcommand, or flag, passes an unexpected argument, or passes a flag that belongs to another command
+- **THEN** the command exits 2 and the error names the valid choices (with a did-you-mean suggestion when one is close) and the owning command for misplaced flags
+
 ### Requirement: Configuration precedence
 
 Configuration SHALL resolve in the order command-line flags, environment, XDG configuration file, then built-in defaults. The configuration format SHALL be YAML. Invalid configuration SHALL produce an actionable error naming the file and problem, and SHALL exit nonzero.
@@ -66,12 +77,17 @@ API keys SHALL be supplied through environment variables named in configuration.
 
 ### Requirement: Machine-readable mode
 
-Commands that produce structured output SHALL support `--json` without changing the human default.
+Commands that produce structured output SHALL support `--json` without changing the human default. With `--json`, stdout SHALL be exactly one JSON object (logs and warnings stay on stderr), including for `--help`, `--version`, and argument-parse failures. Failures SHALL use an `ok`/`error` envelope whose `error.hint`, when present, names the fix.
 
 #### Scenario: JSON check
 
 - **WHEN** `cleverfit check --json` runs
 - **THEN** it prints a machine-readable status document and exits with the documented code
+
+#### Scenario: JSON parse failure
+
+- **WHEN** the user runs `cleverfit --bogus --json`
+- **THEN** stdout is one JSON error object with the usage error code, and the exit code is 2
 
 ### Requirement: Extensibility
 
