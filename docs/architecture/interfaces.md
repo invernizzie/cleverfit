@@ -339,7 +339,9 @@ cleverfit sources list [--json]
 cleverfit sources test [<id>] [--json]
 ```
 
-Global flags: `--config <path>`, `--data-dir <path>`, `--verbose`, `--quiet`, `--version`, `--help`.
+Global flags: `--config <path>`, `--data-dir <path>`, `--json`, `--verbose`, `--quiet`, `--version`, `--help`.
+
+`cleverfit help <command>` and `<command> --help` (including `sources list`, `sources test`, and `usage import`) print per-command help with options, examples, output shape, exit codes, and network/quota/write side effects. Help resolves before any configuration load: it makes no network requests, spends no Artificial Analysis quota, and writes nothing. With `--json`, stdout is exactly one JSON object — including for `--help` and `--version` — logs and warnings stay on stderr, and failures use `{"ok": false, "error": {"code", "message", "hint"?}}`. Command-specific flags are rejected on commands they do not belong to, with a hint naming the owning command.
 
 ### Command behavior
 

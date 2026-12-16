@@ -87,6 +87,8 @@ export function resolveProfile(
   if (!workload) {
     throw new ConfigError(
       `Unknown workload profile "${id}". Configured profiles: ${Object.keys(config.workloads).sort().join(", ") || "none"}.`,
+      undefined,
+      "Pass --profile with a configured workload id, or run `cleverfit usage import --opencode` to create a local profile. Run `cleverfit help report` for examples.",
     );
   }
   validateShares(

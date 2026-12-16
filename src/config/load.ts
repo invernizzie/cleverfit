@@ -53,6 +53,8 @@ export function loadConfig(options: ConfigLoadOptions = {}): LoadedConfig {
     if (code !== "ENOENT" || options.requireFile) {
       throw new ConfigError(
         `cannot read configuration file ${configFile}: ${(error as Error).message}`,
+        undefined,
+        "Check the path exists and is readable, run `cleverfit init` to create a config there, or omit --config to use the default XDG path.",
       );
     }
   }
